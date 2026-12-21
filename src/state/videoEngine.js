@@ -55,6 +55,7 @@ let loadedBytes = 0
 let loadingFrags = []
 let tz = null
 let tzTracks = null
+let tizenPreload = null
 let avPaused = false
 let avTime = 0
 let avDuration = 0
@@ -578,11 +579,26 @@ const watchStall = (mine) => {
   timers.push(id)
 }
 
+const preloadTizen = () => {
+  if (!tizenPreload) {
+    tizenPreload = Promise.all([import('../platform/tizen/video.js'), import('../pages/Player/tizenTrackUtils.js')])
+      .then(async ([videoMod, trackMod]) => {
+        tz = videoMod
+        tzTracks = trackMod
+        await tz.initTizenAPI()
+        return videoMod
+      })
+      .catch((err) => {
+        tizenPreload = null
+        throw err
+      })
+  }
+  return tizenPreload
+}
+
 const openAvplay = async (o) => {
   const mine = gen
-  tz = tz || (await import('../platform/tizen/video.js'))
-  tzTracks = tzTracks || (await import('../pages/Player/tizenTrackUtils.js'))
-  await tz.initTizenAPI()
+  await preloadTizen()
   tz.cleanupAVPlay()
   avReady = false
   const url = o.url
@@ -596,7 +612,7 @@ const openAvplay = async (o) => {
   }
   tz.avplayOpen(url)
   applyAvDisplay()
-  const buffering = tz.avplaySetBufferingParams({ bitrate: source.Bitrate })
+  const buffering = tz.avplaySetBufferingParams({ bitrate: source.Bitrate, initialSeconds: isTranscode || isHls ? 6 : 4 })
   serverLogger.playback('Playback: opening the stream', { playMethod: o.playMethod, hls: isHls, buffering })
   // AVPlay turns some transcode endpoints away with the system User-Agent.
   // shortcut: the wrapper swallows its own errors, so a USERAGENT retry for old firmware can't run
@@ -814,6 +830,7 @@ export const open = async (opts) => {
     isLive: !!opts.isLive,
     url: opts.url,
   }
+  if (isTizen()) preloadTizen().catch(() => {})
   await initVideo()
   if (mine !== gen) return
   screen(true)
@@ -1194,3 +1211,5 @@ export const stop = async () => {
   }
   mode = null
 }
+
+if (isTizen()) preloadTizen().catch(() => {})

@@ -538,7 +538,7 @@ const Shell = (props) => {
           <Dialog
             ref={(n) => (exitRef = refs.exit = n)}
             variant="exit"
-            title={$L('Exit Moonfin?')}
+            title={$L({ key: 'Exit Moonfin?', value: 'Exit jelly-tizen?' })}
             message={$L('Are you sure you want to exit?')}
             buttons={[
               { id: 'cancel', label: $L('Cancel') },

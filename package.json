@@ -1,6 +1,6 @@
 {
   "name": "jelly-tizen",
-  "description": "Personal Jellyfin client fork of Moonfin targeting only Samsung QLED Q8FAAKXXV (2025, software version 2103 / Tizen 9.0+)",
+  "description": "Personal Jellyfin client for Samsung QLED Q8FAAKXXV (2025, software version 2103 / Tizen 9.0+)",
   "version": "3.2.0",
   "private": true,
   "type": "module",

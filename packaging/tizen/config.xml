@@ -13,7 +13,7 @@
         <tizen:metadata key="meta-key" value="meta-value"/>
         <tizen:category name="http://tizen.org/category/service"/>
     </tizen:service>
-    <name>JellyTizen</name>
+    <name>jelly-tizen</name>
     <description>Personal Jellyfin client for Samsung QLED Q8FAAKXXV (2025, software version 2103 / Tizen 9.0+).</description>
     <author href="https://github.com/thanhpp/jelly-tizen">jelly-tizen contributors</author>
     <license>MPL-2.0</license>

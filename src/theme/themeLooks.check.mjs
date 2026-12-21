@@ -19,7 +19,7 @@ registerHooks({
 })
 
 const settings = await import('../state/settings.js')
-const { theme } = await import('../ui/theme.js')
+const { theme, previewTheme } = await import('../ui/theme.js')
 const text = await import('../ui/text.js')
 const { themeFonts } = await import('../ui/fonts.js')
 const { registerStoreTheme, resolveThemeById } = await import('./themeRegistry.js')
@@ -31,7 +31,8 @@ const { libraryChrome } = await import('../ui/components/library/libraryChrome.j
 const asked = []
 text.onThemeFonts((name) => asked.push(name))
 const use = (id) => {
-  settings.update({ visualTheme: id, customThemeId: id, focusBorderColor: '' })
+  previewTheme(resolveThemeById(id))
+  settings.update({ focusBorderColor: '' })
   return theme()
 }
 

@@ -23,8 +23,8 @@ assert.equal(M.VISIBLE, 4)
 assert.equal(M.SLOTS, 9)
 near(M.OVERLAY_Y, 607.05, 'overlay top')
 
-assert.equal(M.cardBackground(null, false), '#1c1c1cbd')
-assert.equal(M.cardBackground({ rgb: '192, 73, 122' }, true), '#3f242fe0')
+assert.equal(M.cardBackground(null, false), '#303237bd')
+assert.equal(M.cardBackground({ rgb: '192, 73, 122' }, true), '#351d2de0')
 
 // A long lineup: nine slots, each holding the raw index that's its own modulo.
 const plan = M.slotPlan(0, 50)

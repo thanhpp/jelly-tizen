@@ -26,12 +26,10 @@ import {
 	getContentTypeOptions,
 	getControlsHideDelayOptions,
 	getDetailOriginalTitleModeOptions,
-	getDetailScreenStyleOptions,
 	getLibraryOriginalTitleModeOptions,
 	getDetailButtonsMaxVisibleOptions,
 	getDetailsOpacityOptions,
 	getEnabledRatingSourcesSummary,
-	getFeaturedBarStyleOptions,
 	getFeaturedItemCountOptions,
 	getGenresRowItemFilterOptions,
 	getHomeRowSortOptions, getPlaylistCollectionSortOptions, getStudioSortOptions,
@@ -52,11 +50,6 @@ import {
 	getMaxResolutionOptions,
 	getMediaSegmentActionOptions,
 	getMediaSegmentAutoHideOptions,
-	getNavPositionOptions,
-	getTopNavbarStyleOptions,
-	topNavbarStyleHint,
-	getSidebarStyleOptions,
-	sidebarStyleHint,
 	getNewReleaseDaysOptions,
 	getNewMovieDaysOptions,
 	getNewReleaseKindOptions,
@@ -122,9 +115,8 @@ import {
 import {overlaySwatchColor} from '../../theme/overlayColors.js';
 import {getKeyboardStyleOptions} from '../../ui/components/account/keyboardStyles.js';
 import {MAX_SUBTITLE_DOWNLOAD_LANGUAGES} from '../../ui/components/modals/remoteSubtitleUtils.js';
-import {anyRowIs, everyRowShowsBand, mixesSpacing, rowTypesOf} from '../../utils/homeRowTypes.js';
-import {MEDIA_BAR_SWITCH, SWITCH, activeHasTree, detailSettingsStyle, detailsTree, drawnBarStyle, mediaBarTree} from '../../state/themeTrees.js';
-import {resolveThemeById} from '../../theme/themeRegistry.js';
+import {anyRowIs, mixesSpacing, rowTypesOf} from '../../utils/homeRowTypes.js';
+import {detailSettingsStyle, drawnBarStyle, mediaBarTree} from '../../state/themeTrees.js';
 import {pickScreen} from '../Details/screenPick.js';
 
 // Every settings screen as data. Settings.jsx draws it and the search index reads it, so a
@@ -235,8 +227,6 @@ const getNewMediaScopeOptions = () => [
 const whenCalendar = (ctx) => ctx.seerr.pluginInfo?.calendarAvailable === true;
 const whenScreensaver = (ctx) => ctx.settings.screensaverEnabled;
 const whenMediaPreview = (ctx) => mediaPreviewMode(ctx.settings) !== 'off';
-// Each switch shows under its screen's style while the theme lays that screen out.
-const themeLayoutRow = (key, ...screens) => ({kind: KIND.TOGGLE, key, label: () => $L("Use the Theme's Layout"), desc: () => $L('The theme lays out this page its own way, in place of the style above'), icon: 'dashboard_customize_outlined', when: (ctx) => screens.some((screen) => activeHasTree(ctx.settings, screen))});
 // A theme's tree never draws playlists, so the picked style decides whether Modern does.
 const whenModernTabs = (ctx) => pickScreen({type: 'Playlist', style: ctx.settings.detailScreenStyle, has: () => true}) === 'v2';
 // Aya, Bookshelf and Off draw no ratings, so their media bar has nothing for these to change.
@@ -447,14 +437,6 @@ export const SETTINGS_SCHEMA = [
 					{kind: KIND.NAV, id: 'libraries', label: () => $L('Libraries'), desc: () => $L('Library visibility, order, and library pages'), icon: 'video_library', action: (ctx) => ctx.actions.openScreen('appearance', 'libraries', 'setting-libraries')},
 					{kind: KIND.NAV, id: 'detailsPage', label: () => $L('Details Page'), desc: () => $L('Layout, buttons, sections, ratings, and theme music'), icon: 'article_outlined', action: (ctx) => ctx.actions.openScreen('appearance', 'detailsPage', 'setting-detailsPage')},
 					{kind: KIND.SECTION, id: 'theme', label: () => $L('Theme')},
-					{
-						kind: KIND.NAV,
-						id: 'themeSelection',
-						icon: 'palette_outlined',
-						label: () => $L('App Theme'),
-						desc: (ctx) => ctx.availableThemes.find((t) => t.id === ctx.activeThemeId)?.displayName || $L('Default'),
-						action: (ctx) => ctx.actions.openThemes()
-					},
 					{kind: KIND.OPTION, key: 'focusBorderColor', label: () => $L('Focus Border Color'), options: getAccentColorOptions, fallback: () => $L('Theme Default'), icon: 'border_color'},
 					{kind: KIND.SECTION, id: 'display', label: () => $L('Display')},
 					{kind: KIND.TOGGLE, key: 'cardFocusZoom', label: () => $L('Focus Expansion Animation'), desc: () => $L('Scale focused or hovered cards and tiles'), icon: 'zoom_in'},
@@ -478,12 +460,8 @@ export const SETTINGS_SCHEMA = [
 				description: () => $L('Navbar style, toolbar buttons, appearance'),
 				rows: [
 					{kind: KIND.SECTION, id: 'navAppearance', label: () => $L('Appearance')},
-					{kind: KIND.OPTION, key: 'navbarPosition', label: () => $L('Navigation Style'), options: getNavPositionOptions, fallback: () => $L('Top Bar'), icon: 'view_sidebar'},
-					{kind: KIND.OPTION, key: 'topNavbarStyle', label: () => $L('Top Bar Style'), options: getTopNavbarStyleOptions, subtitleOf: topNavbarStyleHint, fallback: () => $L('Classic'), icon: 'tab', when: (ctx) => ctx.settings.navbarPosition !== 'left'},
-					{kind: KIND.OPTION, key: 'sidebarStyle', label: () => $L('Sidebar Style'), options: getSidebarStyleOptions, subtitleOf: sidebarStyleHint, fallback: () => $L('Classic'), icon: 'grid_view', when: (ctx) => ctx.settings.navbarPosition === 'left'},
 					{kind: KIND.OPTION, key: 'navbarColor', label: () => $L('Navbar Color'), options: getOverlayColorOptions, fallback: () => $L('Gray'), icon: 'palette', swatch: (ctx) => overlaySwatchColor(ctx.settings.navbarColor), swatchOf: overlaySwatchColor, swatchEdge: true},
 					{kind: KIND.SLIDER, key: 'navbarOpacity', label: () => $L('Navbar Opacity'), min: 0, max: 100, step: 5, format: percent, icon: 'opacity'},
-					{kind: KIND.TOGGLE, key: 'navbarAlwaysExpanded', label: () => $L('Always Expand Navbar Labels'), desc: () => $L('Always show text labels in the top navigation bar'), icon: 'unfold_more', when: (ctx) => ctx.settings.navbarPosition !== 'left'},
 					{kind: KIND.SECTION, id: 'navButtons', label: () => $L('Buttons')},
 					{kind: KIND.TOGGLE, key: 'showShuffleButton', label: () => $L('Show Surprise Me Button'), desc: () => $L('Show the Surprise me button in the navigation bar'), icon: 'featured_seasonal_and_gifts'},
 					{kind: KIND.OPTION, key: 'shuffleContentType', label: () => $L('Shuffle Content Type Filter'), options: getContentTypeOptions, fallback: () => $L('Movies & TV Shows'), icon: 'shuffle', when: (ctx) => ctx.settings.showShuffleButton, valueAsSubtitle: true},
@@ -508,12 +486,10 @@ export const SETTINGS_SCHEMA = [
 				rows: [
 					{kind: KIND.SECTION, id: 'contents', label: () => $L('Contents')},
 					{kind: KIND.NAV, id: 'homeRows', label: () => $L('Rows'), desc: () => $L('Turn rows on or off, change their order and pick how each one looks'), icon: 'list', keywords: () => [$L('Row Type'), $L('Carousel'), $L('Modern'), $L('Classic'), $L('Image Type'), $L('Details')], action: (ctx) => ctx.actions.openHomeRows()},
-					{kind: KIND.NAV, id: 'rowOptions', label: () => $L('Row Options'), desc: () => $L('Sorting and content for each row'), icon: 'tune', action: (ctx) => ctx.actions.openScreen('appearance', 'rowOptions', 'setting-rowOptions')},
 					{kind: KIND.NAV, id: 'mediaBar', label: () => $L('Media Bar'), desc: () => $L('Featured content, appearance'), icon: 'featured_play_list', action: (ctx) => ctx.actions.openScreen('appearance', 'mediaBar', 'setting-mediaBar')},
 					{kind: KIND.SECTION, id: 'looks', label: () => $L('Looks')},
 					{kind: KIND.OPTION, key: 'modernCardTransitionSpeed', label: () => $L('Modern Cards Transition Speed'), desc: () => $L('Adjusts animation speed when expanding focused modern cards'), options: getModernCardTransitionSpeedOptions, fallback: () => $L('Off'), icon: 'auto_awesome_motion_outlined', when: (ctx) => anyRowIs(rowTypesOf(ctx.settings), (kind) => kind !== 'classic')},
 					{kind: KIND.SLIDER, key: 'modernHomeRowsPadding', label: (ctx) => (ctx.settings.homeRowsStyle !== 'v1' ? $L('Row Padding') : $L('Modern Row Padding')), desc: () => $L('Customize padding between home rows'), min: 360, max: 560, step: 20, format: pixels, icon: 'unfold_more', when: (ctx) => !ctx.settings.fullScreenRows && (ctx.settings.homeRowsStyle !== 'v1' || mixesSpacing(ctx.settings))},
-					{kind: KIND.SLIDER, key: 'classicHomeRowsPadding', label: (ctx) => (ctx.settings.homeRowsStyle === 'v1' ? $L('Row Padding') : $L('Classic Row Padding')), desc: () => $L('Customize padding between home rows'), min: 10, max: 130, step: 20, format: pixels, icon: 'unfold_more', when: (ctx) => !ctx.settings.fullScreenRows && (ctx.settings.homeRowsStyle === 'v1' ? !everyRowShowsBand(ctx.settings) : mixesSpacing(ctx.settings))},
 					{kind: KIND.TOGGLE, key: 'fullScreenRows', label: () => $L('Expanded Rows'), desc: () => $L('Limit home rows to 1 row per screen'), icon: 'image_aspect_ratio'},
 					{kind: KIND.OPTION, key: 'homeRowsPosterSize', label: () => $L('Card Size'), options: getPosterSizeOptions, fallback: () => $L('Default'), icon: 'photo_size_select_large'},
 					{kind: KIND.TOGGLE, key: 'useSeriesThumbnails', label: () => $L('Display Series Thumbnails'), desc: () => $L('For TV series, use the main series artwork instead of the episode thumbnail.'), icon: 'image_aspect_ratio'},
@@ -629,8 +605,6 @@ export const SETTINGS_SCHEMA = [
 				description: () => $L('Featured content, appearance'),
 				rows: [
 					{kind: KIND.SECTION, id: 'mediaBarGeneral', label: () => $L('General')},
-					{kind: KIND.OPTION, key: 'featuredBarStyle', label: () => $L('Media Bar Style'), desc: () => $L('Choose between various media bar styles, or turn the media bar off'), options: getFeaturedBarStyleOptions, fallback: () => $L({ key: 'Moonfin', value: 'jelly-tizen' }), icon: 'featured_play_list', padded: true},
-					themeLayoutRow(MEDIA_BAR_SWITCH, 'mediaBar'),
 					{kind: KIND.TOGGLE, key: 'mediaBarRowPeek', label: () => $L('Peek Home Rows'), desc: () => $L('Show the top half of the first row along the bottom of the media bar'), icon: 'vertical_align_bottom', when: (ctx) => ['banner', 'off'].indexOf(drawnBarStyle(ctx.settings)) < 0},
 					{kind: KIND.OPTION, key: 'featuredContentType', label: () => $L('Content Type'), options: getContentTypeOptions, fallback: () => $L('Movies & TV Shows'), icon: 'category', padded: true},
 					{kind: KIND.OPTION, key: 'featuredItemCount', label: () => $L('Item Count'), options: getFeaturedItemCountOptions, fallback: () => $L('10 items'), icon: 'format_list_numbered', padded: true},
@@ -749,8 +723,6 @@ export const SETTINGS_SCHEMA = [
 				description: () => $L('Layout, buttons, sections, ratings, and theme music'),
 				rows: [
 					{kind: KIND.SECTION, id: 'detailsDisplay', label: () => $L('Display')},
-					{kind: KIND.OPTION, key: 'detailScreenStyle', label: () => $L('Details Screen Style'), desc: (ctx) => (detailsTree(ctx.settings) ? $L("Used for music, books and playlists while {name}'s layout is on").replace('{name}', () => resolveThemeById(ctx.activeThemeId).displayName) : $L('How a movie or show looks when you open it.')), options: getDetailScreenStyleOptions, fallback: () => $L('Modern'), icon: 'movie_outlined'},
-					themeLayoutRow(SWITCH, 'details', 'person'),
 					{
 						kind: KIND.OPTION,
 						key: 'personalRatingStyle',

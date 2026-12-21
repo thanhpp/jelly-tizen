@@ -2,14 +2,24 @@
 // store.settingsVersion, which bumps on every change, so a memo or JSX that reads a setting runs
 // again when settings change. Listeners (settingsSync) hear every change except silent ones, which
 // are values pulled from the server.
-import { defaultSettings } from '../context/defaultSettings.js'
+import { defaultSettings, LOCKED_LAYOUT_SETTINGS } from '../context/defaultSettings.js'
 import { getFromStorage, saveToStorage } from '../services/storage.js'
 import { withoutRetiredRows } from '../utils/homeLayout.js'
 import { migrateBlurs } from '../utils/blurScale.js'
 import { withRowTypesPatch } from '../utils/homeRowTypes.js'
 import { getStore } from './store.js'
 
-let settings = { ...defaultSettings }
+const applyLockedLayout = (obj) => ({
+  ...obj,
+  ...LOCKED_LAYOUT_SETTINGS,
+  homeRowTypes: {
+    ...(obj.homeRowTypes || {}),
+    all: { ...(obj.homeRowTypes?.all || {}), type: 'modern', details: true },
+    rows: { ...(obj.homeRowTypes?.rows || {}) },
+  },
+})
+
+let settings = applyLockedLayout(defaultSettings)
 let saveTimer = null
 const listeners = []
 
@@ -51,6 +61,7 @@ export const loadSettings = async () => {
   }
   // The media bar used to follow the screens switch, so settings saved before it had its own start from that.
   if (stored && stored.themeMediaBarLayout === undefined) settings.themeMediaBarLayout = stored.themeScreenLayouts === true
+  settings = applyLockedLayout(settings)
   mirrorTruehd()
   // Anything computed from the defaults before this ran computes again.
   bump()
@@ -79,7 +90,7 @@ export const set = (key, value, options) => {
 // Home's row types and the old row style fields are kept in step, see homeRowTypes.js.
 export const update = (patch, options) => {
   patch = withRowTypesPatch(settings, patch)
-  settings = { ...settings, ...patch }
+  settings = applyLockedLayout({ ...settings, ...patch })
   mirrorTruehd()
   persist()
   bump()

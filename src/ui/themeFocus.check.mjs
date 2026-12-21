@@ -16,9 +16,11 @@ registerHooks({
 })
 
 const settings = await import('../state/settings.js')
-const { theme, themeColorKey } = await import('./theme.js')
+const { theme, themeColorKey, previewTheme } = await import('./theme.js')
+const { resolveThemeById } = await import('../theme/themeRegistry.js')
 const use = (id, focusBorderColor = '') => {
-  settings.update({ visualTheme: id, customThemeId: id, focusBorderColor })
+  previewTheme(id === 'glass' ? null : resolveThemeById(id))
+  settings.update({ focusBorderColor })
   return theme()
 }
 
@@ -32,25 +34,28 @@ assert.equal(t.focusOnAccent, t.onBackground)
 assert.notEqual(t.focusOnAccent, t.accent)
 // Glass rings in white, which already stands apart from its blue accent.
 t = use('glass')
+assert.equal(t.id, 'glass')
 assert.equal(t.focusOnAccent, t.focus)
-// A Focus Color set apart from the accent is kept.
-t = use('moonfin', '#ff9800')
+// A Focus Color set apart from the accent is kept on the locked Glass theme.
+t = use('glass', '#ff9800')
 assert.equal(t.focusOnAccent, '#ff9800ff')
 
-// Core's grid button reads Moonfin's cyan as dark, so its ink is white. A bright orange takes black.
+// Core's grid button reads Moonfin's cyan as dark, so its ink is white. Bright orange and white take black.
 assert.equal(use('moonfin').onFocus, '#ffffffff')
-assert.equal(use('moonfin', '#ff9800').onFocus, '#000000ff')
-assert.equal(use('moonfin', '#ffffff').onFocus, '#000000ff')
+assert.equal(use('glass', '#ff9800').onFocus, '#000000ff')
+assert.equal(use('glass', '#ffffff').onFocus, '#000000ff')
+assert.equal(use('glass', '#000000').onFocus, '#ffffffff')
 
-// A setting that isn't a color rebuilds theme() but leaves the key alone. A theme change moves it.
-const before = use('moonfin')
+// A setting that isn't a color rebuilds theme() but leaves the key alone. A theme or focus color change moves it.
+const before = use('glass')
 const key = themeColorKey()
 settings.update({ homeRowsSpacing: 'compact' })
 assert.notEqual(theme(), before)
 assert.equal(themeColorKey(), key)
 use('neon_pulse')
 assert.notEqual(themeColorKey(), key)
-use('moonfin', '#ff9800')
+use('glass', '#ff9800')
 assert.notEqual(themeColorKey(), key)
+previewTheme(null)
 
 console.log('themeFocus ok')

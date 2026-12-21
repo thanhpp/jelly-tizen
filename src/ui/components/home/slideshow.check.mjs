@@ -147,7 +147,7 @@ c.show.go(-1, true)
 assert.deepEqual(c.log.moved, ['only'])
 c.dispose()
 
-// Left turns back a slide, and from the first one it goes to the left nav when there's one.
+// Left turns back a slide, and navbarPosition stays locked to top so focus stays on the first slide.
 const d = make(['a', 'b', 'e'], { trailer: {} })
 d.show.go(1)
 d.show.onLeft()
@@ -156,10 +156,10 @@ d.show.onLeft()
 assert.equal(d.show.cur(), 0)
 assert.equal(navFocused, 0)
 settings.update({ navbarPosition: 'left' })
-assert.equal(d.show.onLeft(), true)
+assert.equal(settings.get('navbarPosition'), 'top')
+d.show.onLeft()
 assert.equal(d.show.cur(), 0)
-assert.equal(navFocused, 1)
-settings.update({ navbarPosition: 'top' })
+assert.equal(navFocused, 0)
 
 // OK opens the title as it comes up, and plays it when held half a second or more.
 d.show.onEnterRelease()

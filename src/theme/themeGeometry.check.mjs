@@ -19,7 +19,7 @@ registerHooks({
 })
 
 const settings = await import('../state/settings.js')
-const { theme, navSurfaceFill, navSurfacePanel } = await import('../ui/theme.js')
+const { theme, navSurfaceFill, navSurfacePanel, previewTheme } = await import('../ui/theme.js')
 const text = await import('../ui/text.js')
 const { FONTS, fontOnDemand, rendererFonts, themeFonts } = await import('../ui/fonts.js')
 const { builtInFocusColor, registerStoreTheme, resolveThemeById } = await import('./themeRegistry.js')
@@ -30,7 +30,8 @@ const { alphaHex } = await import('../ui/themeColor.js')
 const { previewPalette } = await import('../ui/components/previews/palette.js')
 
 const use = (id, extra) => {
-  settings.update({ visualTheme: 'moonfin', customThemeId: id, focusBorderColor: '', navbarColor: 'gray', navbarOpacity: 50, cardFocusZoom: true, ...extra })
+  previewTheme(resolveThemeById(id))
+  settings.update({ focusBorderColor: '', navbarColor: 'gray', navbarOpacity: 50, cardFocusZoom: true, ...extra })
   return theme()
 }
 const BUILT_INS = ['moonfin', 'neon_pulse', 'glass', '8bit_hero']

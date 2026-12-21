@@ -1,6 +1,19 @@
 // Kept apart from the platform storage layer so a plain unit test can import the defaults.
 import {DEFAULT_HOME_ROWS} from '../utils/homeLayout';
 
+export const LOCKED_LAYOUT_SETTINGS = {
+	navbarPosition: 'top',
+	topNavbarStyle: 'tabline',
+	featuredBarStyle: 'aya',
+	themeMediaBarLayout: false,
+	homeRowsStyle: 'v2',
+	homeRowTypes: { all: { type: 'modern', details: true }, rows: {} },
+	detailScreenStyle: 'v4',
+	themeScreenLayouts: false,
+	visualTheme: 'glass',
+	customThemeId: '',
+};
+
 export const defaultSettings = {
 	preferTranscode: false,
 	forceDirectPlay: false,
@@ -89,8 +102,6 @@ export const defaultSettings = {
 	cinemaModeEnabled: false,
 	cinemaModeSkipEnabled: false,
 	theme: 'dark',
-	visualTheme: 'moonfin',
-	customThemeId: '',
 	homeRows: DEFAULT_HOME_ROWS,
 	displayFavoritesRows: false,
 	displayCollectionsRows: false,
@@ -167,7 +178,6 @@ export const defaultSettings = {
 	diagnosticLoggingEnabled: false,
 	featuredContentType: 'both',
 	featuredItemCount: 10,
-	featuredBarStyle: 'moonfin',
 	mediaBarRowPeek: false,
 	featuredTrailerPreview: false,
 	featuredTrailerMuted: true,
@@ -262,9 +272,6 @@ export const defaultSettings = {
 	kidsModeGameIds: [],
 	kidsModeGrownUps: [],
 	exitConfirmation: true,
-	navbarPosition: 'top',
-	// A value this app doesn't know draws classic.
-	topNavbarStyle: 'classic',
 	sidebarStyle: 'classic',
 	navbarAlwaysExpanded: false,
 	oledMode: 'off',
@@ -327,14 +334,8 @@ export const defaultSettings = {
 	homeRowsImageType: 'poster',
 	// Per row overrides keyed by row id. An absent id uses the global type above.
 	homeRowImageTypes: {},
-	homeRowsStyle: 'carousel',
 	modernCardsOnMyMediaRow: false,
 	modernCardTransitionSpeed: 'off',
-	detailScreenStyle: 'v9',
-	// The details and person pages, and the media bar, draw by the picked theme's own trees. These stay out
-	// of SYNCABLE_KEYS, since only apps that read trees know what they mean.
-	themeScreenLayouts: false,
-	themeMediaBarLayout: false,
 	detailOriginalTitleMode: 'off',
 	detailButtonsMaxVisible: 0,
 	personalRatingStyle: 'thumbs',
@@ -444,4 +445,6 @@ export const defaultSettings = {
 	focusBorderColor: '',
 	navbarOpacity: 50,
 	navbarColor: 'gray',
+	...LOCKED_LAYOUT_SETTINGS,
+	homeRowTypes: { all: { type: 'modern', details: true }, rows: {} },
 };

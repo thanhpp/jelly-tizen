@@ -437,7 +437,7 @@ export const getJellyfinDeviceProfile = async (options = {}) => {
 			Container: 'ts',
 			Type: 'Video',
 			AudioCodec: tsAudio,
-			VideoCodec: caps.hevc ? 'hevc,h264' : 'h264',
+			VideoCodec: caps.hevc ? 'h264,hevc' : 'h264',
 			Context: 'Streaming',
 			Protocol: 'hls',
 			MaxAudioChannels: maxAudioChannels,

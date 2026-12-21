@@ -55,6 +55,13 @@ export const loadSettings = async () => {
     settings = migrateBlurs(settings)
     persist()
   }
+  if (stored && stored.languageDefaultsVersion !== 1) {
+    if (!stored.audioLanguage) settings.audioLanguage = defaultSettings.audioLanguage
+    if (!stored.subtitleLanguage) settings.subtitleLanguage = defaultSettings.subtitleLanguage
+    if (!stored.subtitleMode || stored.subtitleMode === 'default') settings.subtitleMode = defaultSettings.subtitleMode
+    settings.languageDefaultsVersion = 1
+    persist()
+  }
   if (stored && stored.hideDetailsMediaDescription === true) {
     if (stored.hideDetailsMediaDescriptionMovie === undefined) settings.hideDetailsMediaDescriptionMovie = true
     if (stored.hideDetailsMediaDescriptionEpisode === undefined) settings.hideDetailsMediaDescriptionEpisode = true

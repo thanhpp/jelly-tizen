@@ -1,5 +1,7 @@
 const DEFAULT_TIMEOUT_MS = 30000
+const DEFAULT_SOAK_MS = 7000
 const POST_TIMEOUT_MS = 10000
+const MIN_SOAK_ADVANCE_MS = 4000
 
 const config = { endpoint: null, timeoutMs: DEFAULT_TIMEOUT_MS, runId: null, itemId: null }
 let run = null
@@ -53,9 +55,29 @@ const exitApplication = () => {
   }
 }
 
+const buildSoakMeta = (current) => {
+  const s = current.soak
+  if (!s) return {}
+  const soakMs = Math.round((performance.now() - s.soakStartTs) * 100) / 100
+  const advancedMs = Math.max(0, s.endPositionMs - s.startPositionMs)
+  const sustainedOk = advancedMs >= MIN_SOAK_ADVANCE_MS && current.errors.length === 0 && s.stalls === 0
+  return {
+    soakMs,
+    startPositionMs: s.startPositionMs,
+    endPositionMs: s.endPositionMs,
+    advancedMs,
+    playheadTicks: s.playheadTicks,
+    rebuffers: s.rebuffers,
+    stalls: s.stalls,
+    sustainedOk,
+  }
+}
+
 const finish = async (current, status, confirmedAt) => {
   const endpoint = resolveEndpoint()
-  const meta = current.errors.length ? { ...current.meta, errors: current.errors } : current.meta
+  const soakMeta = buildSoakMeta(current)
+  const baseMeta = { ...current.meta, ...soakMeta }
+  const meta = current.errors.length ? { ...baseMeta, errors: current.errors } : baseMeta
   const payload = {
     runId: current.runId,
     status,
@@ -90,6 +112,22 @@ export const recordPlaybackError = (err) => {
   else if (!run) pendingErrors.push(entry)
 }
 
+export const recordPlaybackTick = (positionMs) => {
+  if (!run || run.settled || !run.soak) return
+  if (Number.isFinite(positionMs)) run.soak.endPositionMs = positionMs
+  run.soak.playheadTicks += 1
+}
+
+export const recordPlaybackRebuffer = () => {
+  if (!run || run.settled || !run.soak) return
+  run.soak.rebuffers += 1
+}
+
+export const recordPlaybackStall = () => {
+  if (!run || run.settled || !run.soak) return
+  run.soak.stalls += 1
+}
+
 export const markPlaybackStart = (meta = {}) => {
   if (run) return run.runId
   const runId = config.runId || newRunId()
@@ -102,6 +140,8 @@ export const markPlaybackStart = (meta = {}) => {
     errors: pendingErrors,
     settled: false,
     result: null,
+    soak: null,
+    soakTimer: null,
   }
   pendingErrors = []
   current.timer = setTimeout(() => settle(current, 'timeout', null), config.timeoutMs)
@@ -110,10 +150,22 @@ export const markPlaybackStart = (meta = {}) => {
 }
 
 export const markPlaybackAdvancing = (meta = {}) => {
-  if (!run || run.settled) return null
+  if (!run || run.settled || run.soak) return null
+  const current = run
   const confirmedAt = performance.now()
-  run.meta = { ...run.meta, ...meta }
-  return settle(run, 'advancing', confirmedAt)
+  clearTimeout(current.timer)
+  current.meta = { ...current.meta, ...meta }
+  const startPositionMs = Number.isFinite(meta?.positionMs) ? meta.positionMs : 0
+  current.soak = {
+    soakStartTs: confirmedAt,
+    startPositionMs,
+    endPositionMs: startPositionMs,
+    playheadTicks: 1,
+    rebuffers: 0,
+    stalls: 0,
+  }
+  current.soakTimer = setTimeout(() => settle(current, 'advancing', confirmedAt), DEFAULT_SOAK_MS)
+  return current.runId
 }
 
 export const startBenchmarkAutoRun = async ({ login }) => {
@@ -143,6 +195,7 @@ const settle = (current, status, confirmedAt) => {
   if (current.settled) return current.result
   current.settled = true
   clearTimeout(current.timer)
+  clearTimeout(current.soakTimer)
   current.result = finish(current, status, confirmedAt)
   return current.result
 }

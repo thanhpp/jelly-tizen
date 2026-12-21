@@ -573,6 +573,11 @@ const watchStall = (mine) => {
     } else if (Date.now() - since >= STALL_MS) {
       clearInterval(id)
       lastError = { code: null, message: 'stalled' }
+      if (typeof __JELLY_BENCH__ !== 'undefined' && __JELLY_BENCH__) {
+        import('../dev/benchmark.js')
+          .then((b) => b.recordPlaybackStall())
+          .catch(() => {})
+      }
       emit('error', { ...lastError, kind: 'stall' })
     }
   }, 1000)
@@ -663,6 +668,11 @@ const openAvplay = async (o) => {
       if (mine !== gen) return
       bufferingSince = Date.now()
       bufferingAtMs = Math.round(avTime * 1000)
+      if (moved && typeof __JELLY_BENCH__ !== 'undefined' && __JELLY_BENCH__) {
+        import('../dev/benchmark.js')
+          .then((b) => b.recordPlaybackRebuffer())
+          .catch(() => {})
+      }
       emit('buffering', true)
     },
     onbufferingcomplete: () => {
@@ -688,6 +698,10 @@ const openAvplay = async (o) => {
         const advanced = avLastMs != null && streamMs > avLastMs
         avLastMs = streamMs
         if (advanced || Date.now() - avPlayIssuedAt > SETTLE_MS) settle(advanced ? streamMs : undefined)
+      } else if (moved && typeof __JELLY_BENCH__ !== 'undefined' && __JELLY_BENCH__) {
+        import('../dev/benchmark.js')
+          .then((b) => b.recordPlaybackTick(streamMs))
+          .catch(() => {})
       }
       emit('time', avTime)
       const now = Date.now()

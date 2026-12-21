@@ -43,7 +43,7 @@ export const defaultSettings = {
 	subtitleDropShadowBlur: 2,
 	subtitleFont: '',
 	// White is far brighter in HDR than in SDR, so the HDR text color starts gray.
-	subtitleHdrSeparate: false,
+	subtitleHdrSeparate: true,
 	subtitleSizeHdr: 'medium',
 	subtitlePositionHdr: 'bottom',
 	subtitleOpacityHdr: 100,
@@ -64,7 +64,7 @@ export const defaultSettings = {
 	// player guesses. Kept on this device, not synced.
 	subtitleDownloadLanguages: [],
 	preferSdhSubtitles: false,
-	preferTextSubtitles: false,
+	preferTextSubtitles: true,
 	preferExternalSubtitles: false,
 	quickSubtitleToggle: false,
 	quickSubtitleToggleToast: true,
@@ -365,7 +365,7 @@ export const defaultSettings = {
 	skipForwardLength: 30000,
 	controlsHideDelay: 5000,
 	// Percent the player controls dim while HDR plays.
-	hdrControlsDimming: 0,
+	hdrControlsDimming: 25,
 	unpauseRewind: 0,
 	showDescriptionOnPause: false,
 	// Chosen so the overlay looks unchanged for anyone who never opens the setting.
@@ -399,9 +399,9 @@ export const defaultSettings = {
 	stereoUpmixEnabled: false,
 	ac3Passthrough: true,
 	eac3Passthrough: true,
-	dtsPassthrough: true,
-	dtshdPassthrough: true,
-	truehdPassthrough: true,
+	dtsPassthrough: false,
+	dtshdPassthrough: false,
+	truehdPassthrough: false,
 	showSeerrButton: true,
 	seerrShowMissingCollectionItems: true,
 	showSeerrAvailabilityBadges: true,

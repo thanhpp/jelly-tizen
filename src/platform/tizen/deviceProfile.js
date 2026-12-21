@@ -95,13 +95,13 @@ const detectYearFromModelName = (modelName) => {
 	const yearLetters = {
 		'K': 2016, 'M': 2017, 'N': 2018, 'R': 2019,
 		'T': 2020, 'A': 2021, 'B': 2022, 'C': 2023,
-		'D': 2024, 'E': 2025
+		'D': 2024, 'E': 2025, 'F': 2025
 	};
 
-	// QLED and premium models put the letter after the series number, as in QN55Q60RAFXZA.
+	// QLED and premium models put the letter after the series number, as in QN55Q60RAFXZA or QA50Q8FAAKXXV.
 	// Crystal UHD and standard models put it right after the size, as in UA55DU7000.
 	const patterns = [
-		/(?:QN|QE|GQ)\d{2,3}[A-Z]\d{1,3}([A-Z])/i,
+		/(?:QN|QE|QA|GQ)\d{2,3}[A-Z]\d{1,3}([A-Z])/i,
 		/(?:UN|UE|UA|HG)\d{2,3}([A-Z])/i
 	];
 

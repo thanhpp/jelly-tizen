@@ -397,7 +397,7 @@ const getAutoMaxBitrate = (capabilities) => {
 	if (capabilities.autoMaxBitrate) return capabilities.autoMaxBitrate;
 	if (capabilities.uhd8K) return 100_000_000;
 	if (capabilities.webosVersion === 3 && capabilities.uhd) return 50_000_000;
-	if (capabilities.uhd) return 60_000_000;
+	if (capabilities.uhd) return 80_000_000;
 	return 40_000_000;
 };
 

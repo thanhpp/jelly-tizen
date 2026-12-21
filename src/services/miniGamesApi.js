@@ -3,7 +3,7 @@
 // every run as well, which is what the arcade shows when the plugin isn't there or a call fails.
 
 import {getApiKey, getServerUrl} from './jellyfinApi';
-import {moonbaseEndpoint} from './moonbaseEndpoint';
+import {pluginEndpoint} from './serverPlugin';
 import {platformFetch} from './secureFetch';
 import {getFromStorage, saveToStorage} from './storage';
 
@@ -11,8 +11,8 @@ const TIMEOUT_MS = 8000;
 const DEVICE_KEY = 'afterHoursScores';
 
 const call = async (gameId, init) => {
-	const endpoint = await moonbaseEndpoint(getServerUrl(), getApiKey());
-	if (!endpoint) throw new Error('No Moonbase');
+	const endpoint = await pluginEndpoint(getServerUrl(), getApiKey());
+	if (!endpoint) throw new Error('No server plugin');
 	const headers = {...endpoint.headers, Accept: 'application/json'};
 	if (init.body) headers['Content-Type'] = 'application/json';
 	const res = await (endpoint.fetch || platformFetch)(`${endpoint.base}/Moonfin/MiniGames/${encodeURIComponent(gameId)}/Scores`, {...init, headers}, TIMEOUT_MS);

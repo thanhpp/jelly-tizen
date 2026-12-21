@@ -47,16 +47,14 @@ export const noteAnsweredSettings = (keys) => {
 	}
 };
 
-// Keyed the same way the multi server records are, so moving a server to a new
-// URL doesn't read as one nobody has set up yet.
 const normalizeUrl = (serverUrl) => (serverUrl || '')
 	.replace(/^https?:\/\//i, '')
 	.replace(/\/+$/, '')
 	.toLowerCase();
 
-const serverKeyFor = (serverId, serverUrl, userId) => {
+const serverKeyFor = (serverUrl, userId) => {
 	if (!userId) return null;
-	const base = serverId || normalizeUrl(serverUrl);
+	const base = normalizeUrl(serverUrl);
 	if (!base) return null;
 	return base + '_' + userId;
 };
@@ -86,10 +84,10 @@ export const visibleSteps = (steps, position, answeredStyles) => steps.filter((s
 	step !== 'navbarStyle' || answeredStyles.indexOf(position) < 0
 ));
 
-export const shouldRun = async (serverId, serverUrl, userId) => {
+export const shouldRun = async (serverUrl, userId) => {
 	if (rerunning) return true;
 	if (deferredThisLaunch) return false;
-	const serverKey = serverKeyFor(serverId, serverUrl, userId);
+	const serverKey = serverKeyFor(serverUrl, userId);
 	if (!serverKey) return false;
 	const map = await getFromStorage(STORE_KEY).catch(() => null);
 	if (map && map[serverKey] >= SETUP_WIZARD_VERSION) return false;
@@ -106,9 +104,9 @@ export const deferThisLaunch = () => {
 
 // Marks this server and user as set up, whether they answered every question
 // or skipped the lot. Skipping is an answer, it means stop asking.
-export const markComplete = async (serverId, serverUrl, userId) => {
+export const markComplete = async (serverUrl, userId) => {
 	rerunning = false;
-	const serverKey = serverKeyFor(serverId, serverUrl, userId);
+	const serverKey = serverKeyFor(serverUrl, userId);
 	if (!serverKey) return;
 	const map = (await getFromStorage(STORE_KEY).catch(() => null)) || {};
 	map[serverKey] = SETUP_WIZARD_VERSION;

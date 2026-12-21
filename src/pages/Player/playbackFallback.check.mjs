@@ -1,21 +1,10 @@
-// Self-check for playbackFallback.js and the Silo stream helpers: node src/pages/Player/playbackFallback.check.mjs
+// Self-check for playbackFallback.js: node src/pages/Player/playbackFallback.check.mjs
 import assert from 'node:assert/strict'
 import { errorMessage, errorStep } from './playbackFallback.js'
-import { copyBufferSeconds } from './copyBuffer.js'
-import { copyReaches } from './copySeek.js'
-import { createServerSeek } from './serverSeek.js'
 
 const web = (c) => errorStep({ tizen: false, playMethod: 'DirectPlay', hlsSupported: true, ...c }).step
 const tz = (c) => errorStep({ tizen: true, playMethod: 'DirectPlay', ...c }).step
 
-// webOS: Silo reconnects a network error, or a source error once it played, unless paused.
-assert.equal(web({ canReconnect: true, code: 2 }), 'reconnect')
-assert.equal(web({ canReconnect: true, code: 4, played: true }), 'reconnect')
-assert.equal(web({ canReconnect: true, code: 4, played: false }), 'transcode')
-assert.equal(web({ canReconnect: true, code: 3, played: true }), 'transcode', 'a decode error is the file')
-assert.equal(web({ canReconnect: true, code: 2, paused: true, readyState: 0 }), 'transcode')
-assert.equal(web({ canReconnect: false, code: 2 }), 'transcode', 'only Silo reconnects')
-assert.equal(web({ canReconnect: true, reconnecting: true, code: 3 }), 'reconnect')
 // Paused errors wait, except a start that timed out or one before the source opened.
 assert.equal(web({ paused: true, readyState: 2 }), 'ignore')
 assert.equal(web({ elementPaused: true, readyState: 2 }), 'ignore')
@@ -48,11 +37,9 @@ assert.equal(errorMessage(2), 'A network error occurred. Check your connection.'
 assert.equal(errorMessage(9), 'An unknown playback error occurred.')
 assert.equal(errorMessage(null), 'Playback failed.')
 
-// Tizen: Silo reconnects what played unless the set can't play it, a stream that ran reopens once, then the
-// transcode, then the one message.
-assert.equal(tz({ canReconnect: true, played: true, type: 'PLAYER_ERROR_CONNECTION_FAILED' }), 'reconnect')
-assert.equal(tz({ canReconnect: true, played: true, type: 'PLAYER_ERROR_NOT_SUPPORTED_FILE' }), 'reopen')
-assert.equal(tz({ canReconnect: true, played: true, paused: true }), 'reopen')
+// Tizen: a stream that ran reopens once, then the transcode, then the one message.
+assert.equal(tz({ played: true, type: 'PLAYER_ERROR_NOT_SUPPORTED_FILE' }), 'reopen')
+assert.equal(tz({ played: true, paused: true }), 'reopen')
 assert.equal(tz({ liveEngaged: true }), 'recover')
 assert.equal(tz({ skipTo: 'x' }), 'skip')
 assert.equal(tz({ played: true, reopened: true }), 'transcode')
@@ -60,35 +47,6 @@ assert.equal(tz({ played: false }), 'transcode')
 assert.equal(tz({ triedTranscode: true }), 'fail')
 assert.equal(tz({ playMethod: 'Transcode', played: true }), 'fail')
 assert.equal(errorStep({ tizen: true, playMethod: 'Transcode' }).message, 'Playback failed. The file format may not be supported.')
-// A stalled direct stream skips the reconnect and the reopen.
-assert.equal(tz({ stalled: true, played: true, canReconnect: true }), 'transcode')
+// A stalled direct stream skips the reopen.
+assert.equal(tz({ stalled: true, played: true }), 'transcode')
 assert.equal(tz({ stalled: true, played: true, triedTranscode: true }), 'reopen')
-
-// A Silo copy's buffer comes from a 100 MB budget, three quarters ahead.
-assert.deepEqual(copyBufferSeconds(0), { ahead: 30, behind: 30 })
-assert.deepEqual(copyBufferSeconds(66000000), { ahead: 9, behind: 3 })
-assert.deepEqual(copyBufferSeconds(400000000), { ahead: 6, behind: 2 })
-// A copy seeks itself only inside what its playlist lists, a second short of the end.
-const details = { fragments: [{ start: 10, duration: 6 }, { start: 16, duration: 6 }] }
-assert.equal(copyReaches(details, 12), true)
-assert.equal(copyReaches(details, 21), true)
-assert.equal(copyReaches(details, 21.5), false)
-assert.equal(copyReaches(details, 5), false)
-assert.equal(copyReaches(null, 12), false)
-
-// Seeks asked for while one is served only move its target, and the latest is served next.
-{
-  const served = []
-  let release
-  const seek = createServerSeek(async (t) => {
-    served.push(t)
-    if (served.length === 1) await new Promise((r) => (release = r))
-  })
-  seek(1)
-  seek(2)
-  seek(3)
-  release()
-  await new Promise((r) => setTimeout(r, 0))
-  assert.deepEqual(served, [1, 3])
-}
-console.log('playbackFallback ok')

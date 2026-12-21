@@ -48,9 +48,6 @@ const STUBS = {
     export const lastVolumeState = () => null`,
   'services/shellBridge.js': `export const loadShellBridge = async () => null`,
   'services/linkBitrate.js': `export const linkBitrate = async () => null`,
-  'services/secureFetch.js': `export const corsFreeFetch = async () => null`,
-  'services/siloSession.js': `export const siloServerKey = (u) => u`,
-  'services/siloPlayback.js': `export const siloEndedOnServer = () => new Error('ended')`,
   'platform.js': `export const isTizen = () => false`,
 }
 registerHooks({
@@ -138,7 +135,7 @@ await playback.reportStop(1)
 assert.deepEqual(taken(), [['start', 'a'], ['progress', 'a'], ['stop', 'a']])
 
 // A channel's own server decides, whichever one is signed in.
-state.type = 'plex'
+state.type = 'jellyfin'
 const item = { Id: 'channel', Type: 'TvChannel', _serverUrl: 'http://other', _serverAccessToken: 't', _serverUserId: 'u', _serverType: 'jellyfin' }
 await open('a', { item })
 await playback.reportStart(0)

@@ -30,12 +30,12 @@ export const isRowEnabledBySetting = (rowId, settings) => {
 
 const hasText = (value) => typeof value === 'string' && value.trim() !== '';
 
-// Only a Moonbase that says discoverChartsSupported serves these sources.
+// Only a plugin that says discoverChartsSupported serves these sources.
 const needsDiscoverCharts = (rowId) => CHART_ROWS.some((row) => row.id === rowId && (row.source === 'justwatch' || row.source === 'tmdb_discover'));
 
 // The external rows (IMDb, TMDB, MDBList, JustWatch, seasonal and the calendars) have no switch
 // of their own. The row editor offers one, and Home draws it when it's on, only while the server
-// can fill it. Null for every other row. Silo makes its own seasonal row, plugin or not.
+// can fill it. Null for every other row.
 export const isExternalRowAvailable = (rowId, {settings, pluginInfo, serverType}) => {
 	const plugin = Boolean(settings.useMoonfinPlugin) && Boolean(pluginInfo);
 	if (needsDiscoverCharts(rowId) && pluginInfo?.discoverChartsSupported !== true) return false;
@@ -44,7 +44,7 @@ export const isExternalRowAvailable = (rowId, {settings, pluginInfo, serverType}
 	if (rowId.startsWith('mdblist_') || rowId.startsWith('justwatch_')) {
 		return plugin && (pluginInfo.mdblistAvailable === true || hasText(settings.mdblistApiKey));
 	}
-	if (rowId === 'seasonal') return plugin || serverType === 'silo';
+	if (rowId === 'seasonal') return plugin;
 	if (rowId === 'radarr_calendar' || rowId === 'sonarr_calendar') return plugin && pluginInfo.calendarAvailable === true;
 	return null;
 };

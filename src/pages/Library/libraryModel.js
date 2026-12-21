@@ -17,11 +17,10 @@ export const DIRECTORY_TYPES = 'Folder,CollectionFolder,UserView,PhotoAlbum'
 
 // Counting runs the whole query a second time. A collapsed browse pays that on every page and a walk
 // through the library (Group By, search, a letter jump) on each of its pages, so those count once and
-// reuse the first page's total. Plex, Silo, merged libraries, the artist lists and the rating sort
+// reuse the first page's total. The artist lists and the rating sort
 // page their own way, which is null here. A walk's pages grow once the first thousand are in.
-export const libraryPaging = ({ serverType, merged, own, sortKey, collapsed, walk, fetched }) => {
-  if (!(collapsed || walk) || merged || own || sortKey === 'MyRating') return null
-  if (serverType !== 'jellyfin' && serverType !== 'emby') return null
+export const libraryPaging = ({ own, sortKey, collapsed, walk, fetched }) => {
+  if (!(collapsed || walk) || own || sortKey === 'MyRating') return null
   return { limit: walk && fetched >= 1000 ? 1000 : 300, skipCount: fetched > 0 }
 }
 
@@ -52,7 +51,7 @@ const QUALITY_FILTERS = [
   { key: 'sd', label: 'SD' },
   { key: 'hd', label: 'HD' },
   { key: 'uhd', label: '4K', jellyfinOnly: true },
-  { key: 'threeD', label: '3D', plexless: true },
+  { key: 'threeD', label: '3D' },
 ]
 const VIDEO_SOURCE_FILTERS = [
   { key: 'Dvd', label: 'DVD' },
@@ -223,13 +222,13 @@ const chosenLabel = (options, value) => {
 const countLabel = (count) => (count > 0 ? String(count) : null)
 
 // The Sort & Filter dialog's rows. s holds what the screen knows: showAlphabet, canFolderView,
-// isFolderView, sortKeys, sortKey, ascending, filters, books, series, music, musicContent, video, onPlex,
+// isFolderView, sortKeys, sortKey, ascending, filters, books, series, music, musicContent, video,
 // serverTypes, facets, genreMode, openedGenre, genreLibraries, parentId, genreLibraryName, open (the expanded
 // section), facetLimit, facetQuery, hasFilters.
 export const sortPanelRows = (s) => {
   const rows = []
   const f = s.filters
-  const supported = (options) => options.filter((o) => (!o.jellyfinOnly || s.serverTypes.indexOf('emby') < 0) && !(s.onPlex && o.plexless))
+  const supported = (options) => options.filter((o) => (!o.jellyfinOnly || s.serverTypes.indexOf('emby') < 0))
   const section = (key, label, summary, body) => {
     const open = s.open === key
     rows.push({ kind: 'section', id: 'section-' + key, key, label, summary, open, rows: open ? body() : null })
@@ -275,17 +274,15 @@ export const sortPanelRows = (s) => {
     section('played', s.books ? $L('Reading Status') : $L('Played Status'), f.playedFilter === 'all' ? null : playedLabel(f.playedFilter, s.books), () =>
       PLAYED_FILTERS.map((o) => ({ kind: 'radio', id: `filter-played-${o.key}`, value: o.key, label: playedLabel(o.key, s.books), selected: f.playedFilter === o.key })))
   }
-  if (!s.onPlex) {
-    section('liked', $L('My Rating'), chosenLabel(LIKED_FILTERS, f.likedFilter), () =>
-      LIKED_FILTERS.map((o) => ({ kind: 'radio', id: `filter-liked-${o.key}`, value: o.key, label: $L(o.label), selected: f.likedFilter === o.key })))
-  }
-  if (s.series && !s.onPlex) {
+  section('liked', $L('My Rating'), chosenLabel(LIKED_FILTERS, f.likedFilter), () =>
+    LIKED_FILTERS.map((o) => ({ kind: 'radio', id: `filter-liked-${o.key}`, value: o.key, label: $L(o.label), selected: f.likedFilter === o.key })))
+  if (s.series) {
     section('series', $L('Series Status'), chosenLabel(SERIES_FILTERS, f.seriesFilter), () =>
       supported(SERIES_FILTERS).map((o) => ({ kind: 'radio', id: `filter-series-${o.key}`, value: o.key, label: $L(o.label), selected: f.seriesFilter === o.key })))
   }
-  if (s.video && !s.onPlex) optionSection('features', $L('Features'), supported(FEATURE_FILTERS), 'feature')
+  if (s.video) optionSection('features', $L('Features'), supported(FEATURE_FILTERS), 'feature')
   if (s.video) optionSection('quality', $L('Quality'), supported(QUALITY_FILTERS), 'quality')
-  if (s.video && !s.onPlex) optionSection('source', $L('Source'), VIDEO_SOURCE_FILTERS, 'source')
+  if (s.video) optionSection('source', $L('Source'), VIDEO_SOURCE_FILTERS, 'source')
   const v = s.facets || {}
   if (!s.genreMode && !s.openedGenre) facetSection('genres', $L('Genres'), v.genres)
   facetSection('ratings', $L('Parental Rating'), v.officialRatings)

@@ -1,10 +1,9 @@
 // The plugin's live events for whoever is signed in. Emby sends them on the session socket as
-// MoonfinEvent frames, the Jellyfin plugin and Moonbase for Plex on the settings stream. A
+// MoonfinEvent frames, the Jellyfin plugin on the settings stream. A
 // notification shows as a banner, a broadcast reloads the admin's messages and a settings change
 // made on another device is pulled in.
 import * as serverSocket from '../services/serverSocket.js'
 import { getApiKey, getServerType, getServerUrl } from '../services/jellyfinApi.js'
-import { moonbaseAssetUrl } from '../services/moonbaseEndpoint.js'
 import { loadMessages } from './shell/messages.js'
 import { updateServerThemes } from './serverThemes.js'
 import { shellApp } from './shell/shellState.js'
@@ -13,12 +12,10 @@ const RETRY_MS = 60000
 
 let stop = null
 
-// Jellyfin answers 503 while settings sync is off, and Moonbase for Plex only runs the stream with
-// the notification center.
+// Jellyfin answers 503 while settings sync is off.
 const streamUrl = (info) => {
   const token = getApiKey()
   if (getServerType() === 'jellyfin' && info.settingsSyncEnabled === true) return `${getServerUrl()}/Moonfin/Settings/Stream?ApiKey=${encodeURIComponent(token)}`
-  if (getServerType() === 'plex' && info.notificationCenter === true) return moonbaseAssetUrl(getServerUrl(), '/Moonfin/Settings/Stream', token)
   return null
 }
 

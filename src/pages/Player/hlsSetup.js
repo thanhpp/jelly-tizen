@@ -1,14 +1,12 @@
 // hls.js setup: its buffer caps, a start that waits for buffered fragments, and recovery from stalls
 // and fatal errors. It's plain JS so the check can run it against a stub of hls.js.
 
-// The Fire TV WebView keeps what it has played, so a high bitrate stream holds 10 s each way there
-// or the stick runs out of memory. A Silo copy holds what its byte budget allows (copyBuffer.js).
-export const hlsConfig = ({ vega, copyBuffer, startPosition }) => ({
+export const hlsConfig = ({ startPosition }) => ({
   enableWorker: false,
   lowLatencyMode: false,
-  maxBufferLength: vega ? 10 : copyBuffer ? copyBuffer.ahead : 30,
-  maxMaxBufferLength: copyBuffer ? copyBuffer.ahead : 60,
-  backBufferLength: vega ? 10 : copyBuffer ? copyBuffer.behind : Infinity,
+  maxBufferLength: 30,
+  maxMaxBufferLength: 60,
+  backBufferLength: Infinity,
   ...(startPosition > 0 ? { startPosition } : null),
   startFragPrefetch: true,
   maxBufferHole: 0.5,
@@ -21,8 +19,8 @@ const MAX_RECOVERIES = 3
 
 // Playback starts once two fragments are in (one for live TV), so the picture opens moving.
 // fail(details) hears what hls.js can't fix. hold() says a group is holding the start, which play() lets go of.
-export const createHls = (Hls, video, { url, isLive, vega, copyBuffer, startPosition, hold }, fail) => {
-  const hls = new Hls(hlsConfig({ vega, copyBuffer, startPosition }))
+export const createHls = (Hls, video, { url, isLive, startPosition, hold }, fail) => {
+  const hls = new Hls(hlsConfig({ startPosition }))
   const need = isLive ? 1 : 2
   let buffered = 0
   let started = false

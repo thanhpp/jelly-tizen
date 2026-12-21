@@ -1,13 +1,12 @@
 // One playback interface over the platforms' video paths. webOS, Fire TV and Xbox play through the
 // shared <video> element under the transparent canvas, natively or through hls.js. Tizen plays
 // through AVPlay, which draws on a hardware plane under the page. Both report time in seconds, on
-// the title's timeline: a Silo remux opened mid-title counts from where it starts.
-import { getPlatform, isVega } from '../platform.js'
+// the title's timeline.
+import { getPlatform } from '../platform.js'
 import {
   initVideo,
   getSharedVideoElement,
   cleanupVideoElement,
-  initPlayerPlatform,
   keepScreenOn,
   chooseHostReader,
   setDisplayWindow,
@@ -21,13 +20,9 @@ import serverLogger from '../services/serverLogger.js'
 import { getVolumeState, setMuted as setSystemMuted } from '../services/systemVolume.js'
 import { getZoomDisplayRect, matchDecodedOrientation } from '../pages/Player/aspectRatioUtils.js'
 import { createHls } from '../pages/Player/hlsSetup.js'
-import { copyBufferSeconds } from '../pages/Player/copyBuffer.js'
-import { copyReaches } from '../pages/Player/copySeek.js'
-import { bufferedAheadSeconds } from '../utils/syncStarve.js'
 import { matchAudioTrack } from '../pages/Player/webosTrackUtils.js'
 import { panelRect, zoomWindow } from '../pages/Player/zoomWindow.js'
 import { avplaySubtitleText } from '../utils/subtitleText.js'
-import { isPlexUrl } from '../utils/plexUrls.js'
 import { describeAvplayTracks, describeSubtitleStream } from '../pages/Player/playbackLog.js'
 
 const listeners = {}
@@ -46,7 +41,6 @@ const START_TIMEOUT_MS = 120000
 // as the backstop for a stream whose position sits still.
 const SETTLE_MS = 2000
 const RESUME_CHECK_MS = 5000
-const MUST_APPLY_LIST_MS = 3000
 const AVPLAY_SCREEN = { width: 1920, height: 1080 }
 
 let mode = null
@@ -67,8 +61,8 @@ let avDuration = 0
 let ended = false
 // Each open counts up, so a listener or timer left from the last stream does nothing.
 let gen = 0
-// The open stream: where it starts in the title, whether its seeks go back to Silo, the title's length.
-let line = { offset: 0, viaServer: false, runTime: 0, isLive: false, url: '' }
+// The open stream: where it starts in the title, the title's length.
+let line = { offset: 0, runTime: 0, isLive: false, url: '' }
 let moved = false
 let lastTick = null
 let resumeAt = 0
@@ -82,7 +76,6 @@ let timers = []
 // play(). Tizen keeps what play has to do once it comes.
 let holding = false
 let heldPlay = null
-let serverSeekFn = null
 let lastOpts = null
 // webOS's own player sometimes answers a seek in a transcode by putting its clock on the stream's
 // end and stopping there, more often right after a pause. A seek's target is kept for a while, and
@@ -240,7 +233,6 @@ const onResize = () => (mode === 'video' ? applyVideoGeometry() : null)
 
 const videoTime = () => (video ? video.currentTime + line.offset : 0)
 const videoDuration = () => {
-  if (line.viaServer && line.runTime > 0) return line.runTime
   const d = video && video.duration
   return d && isFinite(d) ? d + line.offset : 0
 }
@@ -279,18 +271,6 @@ const firstTimes = () => {
     const at = enableAudioTrack(p.streamIndex, p.audioStreams)
     if (at >= 0) serverLogger.playback('Audio: initial track set', { jellyfinIndex: p.streamIndex, matchIndex: at, nativeTracks: list.length })
     else if (!p.afterReload) emit('audioMismatch', p.streamIndex)
-    pendingAudio = null
-  } else if (p.mustApply && (!list || list.length <= 1)) {
-    // Silo sent the original file for a pick it trusted the player with (mustApply), so a TV that lists no tracks, or
-    // one that isn't the pick, has the server send the track instead of playing the file's default. A list can still
-    // fill after playback starts (the Xbox host sends its tracks later), so an empty or unmatched one gets a few seconds.
-    const at = list && list.length === 1 ? matchAudioTrack(list, p.audioStreams, p.streamIndex, playsNatively) : -1
-    if (at === 0) list[0].enabled = true
-    else if (list) {
-      if (p.listUntil == null) p.listUntil = Date.now() + MUST_APPLY_LIST_MS
-      if (Date.now() < p.listUntil) return
-    }
-    if (at !== 0 && !p.afterReload) emit('audioMismatch', p.streamIndex)
     pendingAudio = null
   } else if (!list || list.length > 0) pendingAudio = null
 }
@@ -378,15 +358,11 @@ const openVideo = async (o) => {
   // resume waits for that frame.
   const afterFrame = startAt > 0 && !isHls && resumesAfterFirstFrame(source)
   const src = startAt > 0 && !afterFrame ? `${url}#t=${streamStart}` : url
-  // The Fire TV WebView's own HLS player keeps what it has played, so a high bitrate remux or a live channel runs the
-  // stick out of memory. hls.js can't read a Plex stream there though. A Silo copy grows as it's
-  // copied, and webOS's own player takes it for live and can't start or seek it.
-  const nativeHlsOk = !o.forceHlsJs && !(isVega() && !isPlexUrl(url)) && !!video.canPlayType('application/x-mpegURL').replace(/no/, '')
-  const growingCopy = isHls && !!source.SiloDelivery && line.viaServer
+  const nativeHlsOk = !o.forceHlsJs && !!video.canPlayType('application/x-mpegURL').replace(/no/, '')
   while (video.firstChild) video.removeChild(video.firstChild)
   video.removeAttribute('src')
   video.load()
-  const Hls = isHls && (!nativeHlsOk || growingCopy) ? (await import('hls.js')).default : null
+  const Hls = isHls && !nativeHlsOk ? (await import('hls.js')).default : null
   if (mine !== gen) return
   if (Hls && Hls.isSupported()) {
     const made = createHls(
@@ -395,8 +371,6 @@ const openVideo = async (o) => {
       {
         url,
         isLive: !!o.isLive,
-        vega: isVega(),
-        copyBuffer: growingCopy ? copyBufferSeconds(source.Bitrate) : null,
         // hls.js takes its start from here, not a #t= in the address.
         startPosition: streamStart,
         hold: () => holding,
@@ -532,11 +506,6 @@ const applyPendingTracks = () => {
         if (now !== at) tz.avplaySelectTrack('AUDIO', at)
         p.audioApplied = true
         serverLogger.playback('Audio: initial track set', { jellyfinIndex: p.audioIndex, tizenIndex: at, playingIndex: now, switched: now !== at })
-      } else if (expired && p.audioMustApply) {
-        // Silo sent the original file for a pick it trusted the player with, so the server sends the track rather
-        // than AVPlay guessing at its own numbering.
-        p.audioApplied = true
-        emit('audioMismatch', p.audioIndex)
       } else if (expired) {
         // AVPlay's own pick is silence when the set can't decode it, so the stream index is tried,
         // but only when AVPlay listed that index itself.
@@ -557,10 +526,7 @@ const applyPendingTracks = () => {
         p.audioApplied = true
       }
     } catch (e) {
-      if (expired && !p.audioApplied) {
-        p.audioApplied = true
-        if (p.audioMustApply) emit('audioMismatch', p.audioIndex)
-      }
+      if (expired && !p.audioApplied) p.audioApplied = true
     }
   }
   if (!p.subApplied && p.subStream) {
@@ -745,8 +711,7 @@ const openAvplay = async (o) => {
   applyAvDisplay()
   const durMs = tz.avplayGetDuration() || 0
   serverLogger.playback('Playback: stream prepared', { waitedMs: Date.now() - prepAt, durationMs: durMs })
-  // A Silo copy's playlist lists only what Silo has made so far, so the title's runtime stands.
-  avDuration = line.viaServer && line.runTime > 1 ? line.runTime : durMs > 0 ? durMs / 1000 + line.offset : 0
+  avDuration = durMs > 0 ? durMs / 1000 + line.offset : 0
   emit('duration', avDuration)
   // A network stream opens on a moving picture when play waits for the first buffer fill, capped
   // since the event isn't guaranteed.
@@ -762,7 +727,7 @@ const openAvplay = async (o) => {
     avPaused = false
     screen(true)
     serverLogger.playback('Playback: play issued', { state: tz.avplayGetState() })
-    if (!o.isLive && !isTranscode && !line.viaServer) watchStall(mine)
+    if (!o.isLive && !isTranscode) watchStall(mine)
     later(() => {
       if (mine === gen && !moved && tz.avplayGetState() === 'PLAYING') settle()
     }, SETTLE_MS + 500)
@@ -805,7 +770,7 @@ const settle = () => {
 }
 
 // opts: url, mimeType, playMethod, mediaSource, startSeconds, isLive, runTimeSeconds, startDelayMs,
-// forceHlsJs (the H.264 fallback), audio ({ streamIndex, audioStreams, afterReload, mustApply }: a pick to put
+// forceHlsJs (the H.264 fallback), audio ({ streamIndex, audioStreams, afterReload }: a pick to put
 // on in the player), nativeSub ({ stream, streams }: Tizen's embedded track), hold (load and wait on
 // the first frame for play(), with 'held' once it's there).
 export const open = async (opts) => {
@@ -829,18 +794,12 @@ export const open = async (opts) => {
   clearTimeout(cueTimer)
   const source = opts.mediaSource || {}
   line = {
-    offset: (source.SiloTimelineOffsetTicks || 0) / 10000000,
-    viaServer: source.SiloSeeksThroughServer === true,
+    offset: 0,
     runTime: opts.runTimeSeconds || 0,
     isLive: !!opts.isLive,
     url: opts.url,
   }
   await initVideo()
-  try {
-    await initPlayerPlatform()
-  } catch (e) {
-    // Luna setup is best effort
-  }
   if (mine !== gen) return
   screen(true)
   window.removeEventListener('resize', onResize)
@@ -854,7 +813,6 @@ export const open = async (opts) => {
         ? {
             audioIndex: a ? a.streamIndex : null,
             audioApplied: !a,
-            audioMustApply: !!(a && a.mustApply && !a.afterReload),
             audioStreams: (a && a.audioStreams) || [],
             subStream: sub ? sub.stream : null,
             subApplied: !sub,
@@ -962,15 +920,14 @@ export const readyState = () => (mode === 'video' && video ? video.readyState : 
 export const elementPaused = () => (mode === 'video' && video ? video.paused : false)
 export const usesAvplay = () => mode === 'avplay'
 
-// Whether the open stream's seeks go back to Silo, and whether its copy already lists a title
-// position, which a seek there reaches without a reload.
-export const seeksThroughServer = () => !!line.viaServer
-export const copyHolds = (seconds) => {
-  if (!line.viaServer || mode !== 'video' || !hls) return false
-  const level = hls.levels && hls.levels[Math.max(0, hls.currentLevel)]
-  return copyReaches(level && level.details, seconds - line.offset)
-}
 // Seconds the <video> element has buffered past the playhead.
+const bufferedAheadSeconds = (buffered, currentTime) => {
+  if (!buffered) return 0
+  for (let i = 0; i < buffered.length; i++) {
+    if (currentTime >= buffered.start(i) - 0.25 && currentTime <= buffered.end(i)) return buffered.end(i) - currentTime
+  }
+  return 0
+}
 export const bufferedAhead = () => (mode === 'video' && video ? bufferedAheadSeconds(video.buffered, video.currentTime) : 0)
 
 // A live stream's rewindable range in seconds on the player's clock, or null: the element's
@@ -1019,23 +976,15 @@ export const playbackStats = () => {
 // The picture's box on the page, which the ASS renderer sizes itself to. Null on Tizen.
 export const subtitleRect = () => (mode === 'video' ? contentRect : null)
 
-// Seeks in title time. A Silo stream that can't reach the spot itself asks the player to have Silo
-// reopen it there ('serverSeek').
-// Resolves once the seek has landed, which a group waits on before it reports Ready.
+// Seeks in title time. Resolves once the seek has landed, which a group waits on before it reports Ready.
 const SEEK_LAND_TIMEOUT_MS = 10000
-const viaServer = (to) => {
-  emit('serverSeek', to)
-  return serverSeekFn ? serverSeekFn(to) : undefined
-}
 export const seek = async (seconds) => {
   const to = Math.max(0, seconds)
   if (mode === 'avplay') {
     avTime = to
-    if (line.viaServer) return viaServer(to)
     avSeekAt = Date.now()
     await tz.avplaySeek(avStreamMs(to * 1000))
   } else if (video) {
-    if (line.viaServer && !copyHolds(to)) return viaServer(to)
     const v = video
     const mine = gen
     if (!hls && !line.isLive) {
@@ -1054,12 +1003,6 @@ export const seek = async (seconds) => {
       if (mine !== gen) done()
     })
   }
-}
-
-// Who reopens a Silo stream at a title position, resolving once it plays there. 'serverSeek' is
-// heard too.
-export const setServerSeek = (fn) => {
-  serverSeekFn = fn
 }
 
 export const hasEnded = () => ended

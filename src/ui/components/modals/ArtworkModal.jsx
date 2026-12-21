@@ -81,7 +81,7 @@ export default function ArtworkModal(props) {
     return artworkLayout(
       {
         item: it, view: view(), gridCategory: gridCategory(), categories: categories(), remote: filtered(), loading: loading() || {},
-        onlyLang: onlyLang(), resolution: resolution(), hasSources: sources().length > 0, canDelete: getServerType() !== 'silo',
+        onlyLang: onlyLang(), resolution: resolution(), hasSources: sources().length > 0, canDelete: true,
         canBack: hi() > 0, canForward: hi() < histLen() - 1,
         urlOf: (id, category, tag) => getImageUrl(server, id, category, { maxWidth: 400, tag }),
       },

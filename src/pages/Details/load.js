@@ -7,7 +7,7 @@ import { isBlocked as isContentBlocked, isBlockedNow, observeItem } from '../../
 import { getActiveParentalFilter, loadParentalControls, withoutBlockedItems } from '../../services/parentalControls.js'
 import { canScoreSeedLocally, getOnlineRecommendations, getRecommendations, mergeRecommendations } from '../../services/homeRecommendations.js'
 import { fetchTmdbSeasonRatings, isRatingSourceAllowed, resolveSeriesTmdbId } from '../../services/mdblistApi.js'
-import { getItemAudioPref, getSeriesAudioPref, syncSeriesTrackChoices } from '../../services/subtitlePrefs.js'
+import { getItemAudioPref, getSeriesAudioPref } from '../../services/subtitlePrefs.js'
 import { fromServerStream, matchSeriesTrackIndex } from '../../utils/seriesTrackPrefs.js'
 import { isStreamlessStaticSource, probedSources } from '../../utils/placeholderSource.js'
 import { mergeEpisodeCast, mergeEpisodePeople, resolveParentCast } from '../../utils/episodeCast.js'
@@ -28,9 +28,7 @@ import { buildCollectionIndex, collectionPlaylistItems, fetchCollectionPage, ind
 import { DEFAULT_SORT, SORT_CUSTOM, mergeSavedOrder, orderCollectionIndex } from './nouveau/nouveauCollectionSort.js'
 import { boxSetPeople } from './detailsMedia.js'
 import { trailerChoicesFor } from './trailerChoices.js'
-import { getApiForItem } from '../../services/connectionPool.js'
 import { withServer } from '../../state/libraryRoutes.js'
-import { searchedTrailers, searchesForTrailer } from '../../services/youtubeTrailer.js'
 import { detailSettingsStyle } from '../../state/themeTrees.js'
 import { needsSeriesEpisodes } from './screenPick.js'
 import { BOOK_FIELDS, loadBookSeries } from '../../ui/components/books/bookLibraryData.js'
@@ -49,8 +47,7 @@ export const emptyLists = () => ({
   collectionPlaylistLoading: false, episodeRatings: {}, reviews: [], seerrCredits: null, seriesBooks: [],
 })
 
-// An item from another server is read, with everything under it, through that server.
-export const apiFor = (item) => getApiForItem(item) || api
+export const apiFor = () => api
 
 const withProbedSources = async (data) => {
   const api = apiFor(data)
@@ -98,7 +95,6 @@ export const loadRecord = async (id, seed, server) => {
 export const initialTracks = async (data) => {
   const ms = data.MediaSources && data.MediaSources[0]
   if (!ms) return { version: 0, audio: 0, subtitle: -1 }
-  await syncSeriesTrackChoices(data)
   const audios = (ms.MediaStreams || []).filter((s) => s.Type === 'Audio')
   const itemPref = await getItemAudioPref(data.Id)
   const seriesPref = data.SeriesId ? await getSeriesAudioPref(data.SeriesId) : undefined
@@ -456,7 +452,5 @@ export const loadTrailerChoices = async (item) => {
   const api = apiFor(item)
   const local = await api.getLocalTrailers(item.Id).catch(() => null)
   const localItems = Array.isArray(local) ? local : (local && local.Items) || []
-  let remote = item.RemoteTrailers || []
-  if (!localItems.length && !remote.length && searchesForTrailer(item, getServerType())) remote = await searchedTrailers(item).catch(() => [])
-  return trailerChoicesFor(localItems, remote)
+  return trailerChoicesFor(localItems, item.RemoteTrailers || [])
 }

@@ -32,9 +32,6 @@ import { focusNav } from '../../app/focus.js'
 import { routeForItem } from '../../state/libraryRoutes.js'
 import { relatedCard, gamePath } from '../Games/gameModels.js'
 import { openSeerrItem } from '../Seerr/seerrModels.js'
-import * as connectionPool from '../../services/connectionPool.js'
-import { unifiedMode } from '../../ui/components/library/multiServer.js'
-import { hasMergedCopies, mergesLibraries, serverCountOf } from '../../utils/mergedCopies.js'
 import { foldForSearch } from '../../utils/accentFolding.js'
 import { audio } from '../../state/audioPlayer.js'
 import { labelsIdOf } from '../../ui/components/home/cards.js'
@@ -107,13 +104,6 @@ const finishCard = (card, idx) => {
   return card
 }
 
-// The server a result came from in unified mode, its text 180 wide at most, unless several servers
-// hold it, which the merged badge counts instead.
-const serverBadgeOf = (item, unified) => {
-  const name = unified && item._serverName && !hasMergedCopies(item) ? item._serverName : ''
-  return { serverName: name, serverW: name ? Math.min(180, Math.ceil(textWidth(name, 18, 'medium'))) + 20 : 0, serverFont: name ? fontFor(name, 'medium') : '' }
-}
-
 const jellyfinCard = (item, idx, serverUrl, watchedColor, ctx) => {
   const aspect = aspectClassForType(item.Type)
   const shape = SHAPES[aspect]
@@ -121,15 +111,13 @@ const jellyfinCard = (item, idx, serverUrl, watchedColor, ctx) => {
   const title = item.Name || ''
   const subtitle = String(jellyfinSubtitle(item))
   const watched = showsWatchedCheck(item)
-  const badge = serverBadgeOf(item, ctx.unified)
-  const servers = serverCountOf(item)
   return finishCard({
     key: `j-${item.Id}`,
     kind: 'jellyfin',
     w: shape.w,
     imgH: shape.imgH,
     circle: isCircleType(item.Type),
-    image: (art && getImageUrl(item._serverUrl || serverUrl, art.id, art.type, searchArtworkOptions(aspect, art.tag))) || '',
+    image: (art && getImageUrl(serverUrl, art.id, art.type, searchArtworkOptions(aspect, art.tag))) || '',
     placeholder: isCircleType(item.Type) ? 'person' : 'movie',
     title,
     titleFont: fontFor(title, 'bold'),
@@ -137,13 +125,10 @@ const jellyfinCard = (item, idx, serverUrl, watchedColor, ctx) => {
     subtitleFont: fontFor(subtitle),
     watched,
     watchedColor,
-    ...badge,
-    servers: servers > 1 ? String(servers) : '',
-    serversW: servers > 1 ? 9 + 18 + 4 + Math.ceil(textWidth(String(servers), 18, 'bold')) + 9 : 0,
-    // Poster labels keep clear of the watched check or the server badge.
-    labelsId: labelsIdOf(item, ctx.settings, item._serverUrl || serverUrl),
+    // Poster labels keep clear of the watched check.
+    labelsId: labelsIdOf(item, ctx.settings, serverUrl),
     labelsTop: 8,
-    labelsTopRight: watched || badge.serverName ? 40 : 8,
+    labelsTopRight: watched ? 40 : 8,
     labelsBottom: 8,
     raw: item,
   }, idx)
@@ -210,7 +195,6 @@ export default function Search(props) {
   const [recentCur, setRecentCur] = createSignal(0)
   const [kbOpen, setKbOpen] = createSignal(false)
   const [nativeOpen, setNativeOpen] = createSignal(false)
-  const [unified, setUnified] = createSignal(false)
   const [caretOn, setCaretOn] = createSignal(true)
   const placeholder = $L('Search movies, shows, music, and more...')
   const clearLabel = $L('Clear')
@@ -233,7 +217,7 @@ export default function Search(props) {
   const left = () => (navOnLeft() ? 78 : 0)
   // Music playing behind the screens hangs its pill under the top nav, so the page starts lower.
   const musicTop = () => (audio.active && !navOnLeft() ? MUSIC_BAR_OFFSET : 0)
-  const cardCtx = createMemo(() => ({ unified: unified(), settings: settings.all() }))
+  const cardCtx = createMemo(() => ({ settings: settings.all() }))
   const middle = () => left() + (1920 - left()) / 2
   const fieldX = () => middle() - FIELD.w / 2
   const fieldLit = () => zone() === 'field' || zone() === 'voice' || kbOpen() || nativeOpen()
@@ -528,21 +512,13 @@ export default function Search(props) {
     const s = settings.all()
     setLoading(true)
     try {
-      const uni = await unifiedMode()
-      if (id !== my.req) return
-      // With merged libraries a title several servers hold is one result.
-      const foldsCopies = mergesLibraries(s, uni)
       // A people search that fails leaves the other results alone.
-      const peoplePromise = Promise.resolve()
-        .then(() => (uni
-          ? connectionPool.searchPeopleAllServers(q, PEOPLE_FETCH_LIMIT)
-          : api.searchPeople(q, PEOPLE_FETCH_LIMIT).then((r) => (r && r.Items) || [])))
+      const peoplePromise = api.searchPeople(q, PEOPLE_FETCH_LIMIT)
+        .then((r) => (r && r.Items) || [])
         .then(withoutBlockedItems)
         .catch(() => [])
       const [library, channels] = await Promise.all([
-        uni
-          ? connectionPool.searchAllServers(q, GLOBAL_FETCH_LIMIT, { foldCopies: foldsCopies }).then((found) => ({ Items: found }))
-          : searchLibrary(api, q, GLOBAL_FETCH_LIMIT, getServerType()),
+        searchLibrary(api, q, GLOBAL_FETCH_LIMIT, getServerType()),
         my.hasLiveTv && !isStudioQuery
           ? api.getLiveTvChannels(0, 500).then((r) => (r && r.Items) || []).catch(() => [])
           : Promise.resolve([]),
@@ -559,7 +535,6 @@ export default function Search(props) {
         setGroups(groupSearchResults(all))
       }
       batch(() => {
-        setUnified(uni)
         showResults(people || [])
         setGrown({})
         setRowIndex(0)
@@ -629,7 +604,7 @@ export default function Search(props) {
     }
   }
   // A single word is a title or a name, which the normal search handles, so only queries of two
-  // words or more go to Moonbase.
+  // words or more go to the plugin.
   const runSmartSearch = (text) => {
     clearTimeout(smartDebounce)
     const id = ++my.smartReq

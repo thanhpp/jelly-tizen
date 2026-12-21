@@ -1,7 +1,7 @@
 import {api} from '../services/jellyfinApi';
 
 // The account keeps the same answer, so the server's Recently Added agrees with the rows here.
-// Plex has no such setting. True when the account changed.
+// True when the account changed.
 const writeHidePlayedInLatest = async (serverApi, hideWatched) => {
 	const config = (await serverApi.getUserConfiguration())?.Configuration;
 	if (typeof config?.HidePlayedInLatest !== 'boolean' || config.HidePlayedInLatest === hideWatched) return false;

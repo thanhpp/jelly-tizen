@@ -30,8 +30,7 @@ const entryLine = (it) => {
 }
 
 // The playing playlist's queue: a dialog like the episode browser's, without seasons, listing the entries in the order
-// they play. The holder mounts it, calls open(entries, playingAt), focuses it, and hears onPick(entry, at) while
-// canPick() allows it. A watch party or a SyncPlay group moves the queue for everyone, so there it's only looked at.
+// they play. The holder mounts it, calls open(entries, playingAt), focuses it, and hears onPick(entry, at).
 // Back is the holder's.
 export default function QueueBrowser(props) {
   const [rows, setRows] = createSignal([])
@@ -125,7 +124,7 @@ export default function QueueBrowser(props) {
       onRight={() => true}
       onEnter={() => {
         const it = entries[cur()]
-        if (it && props.canPick()) props.onPick(it, cur())
+        if (it) props.onPick(it, cur())
         return true
       }}
     >

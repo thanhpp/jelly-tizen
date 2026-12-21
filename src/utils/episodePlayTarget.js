@@ -13,9 +13,8 @@ const resumeTicks = (ep) => ep.UserData?.PlaybackPositionTicks || 0;
 const isInProgress = (ep) => resumeTicks(ep) > 0 && !(ep.RunTimeTicks > 0 && resumeTicks(ep) >= ep.RunTimeTicks);
 const lastPlayed = (ep) => Date.parse(ep.UserData?.LastPlayedDate || '') || 0;
 
-// Of the items left part way through, the one played last. When either has no date (Silo's
-// episode lists carry none, and Plex dates only a finished view) a first watch goes before a
-// rewatch, then list order.
+// Of the items left part way through, the one played last. When either has no date a first watch
+// goes before a rewatch, then list order.
 export const latestInProgress = (items) => items.filter(isInProgress).reduce((best, ep) => {
 	if (!best) return ep;
 	const at = lastPlayed(ep);

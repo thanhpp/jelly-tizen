@@ -8,7 +8,6 @@ import * as auth from '../../../state/auth.js'
 import { checkSeerr } from '../../../state/seerr.js'
 import * as seerrApi from '../../../services/seerrApi.js'
 import serverLogger from '../../../services/serverLogger.js'
-import { acceptsReports } from '../../../services/clientLogUpload.js'
 import { getBlockedRatings, setBlockedRatings } from '../../../services/parentalControls.js'
 import { api, getApiKey, getServerType, getServerUrl, getUserId } from '../../../services/jellyfinApi.js'
 import { defaultSettings } from '../../../context/defaultSettings.js'
@@ -20,8 +19,6 @@ import { formatPlaybackTimeSlot } from '../../../utils/playbackTimeLabels.js'
 import { kidsGrownUpNames, kidsGrownUpTitles, kidsModeNeedsPin } from '../../../utils/kidsMode.js'
 import { drawQrCode } from '../../../utils/qrCanvas.js'
 import { getRommAccount, startRommLink, unlinkRomm } from '../../../services/gamesApi.js'
-import { forgetPlexMoonbase, getPlexMoonbaseAddress, normalizeMoonbaseAddress, setPlexMoonbaseAddress } from '../../../services/plexMoonbase.js'
-import { plexMoonbaseUrl } from '../../../utils/plexUrls.js'
 import { KIDS_PIN, clearedLockout, hashPin, isPinShaped, lockoutRemaining, pinMatches, registerFailedAttempt, tooManyAttempts } from '../../../utils/pinLockout.js'
 import { PIN_ACCEPTED, dropSignInPin, refreshSignInPin, signInPinChanges, signInPinFor, signInPinMessage, storeSignInPin, verifySignInPin } from '../../../utils/signInPin.js'
 import { buttonsBlock, inputBlock, spinnerBlock, cancelSave } from '../../../ui/components/settings/blocks.js'
@@ -82,7 +79,7 @@ const runProfile = async (page, action) => {
   page.refresh()
 }
 
-const toggleMoonbase = async (page) => {
+const togglePlugin = async (page) => {
   const st = syncState(page)
   const enabling = !settings.get('useMoonfinPlugin')
   settings.set('useMoonfinPlugin', enabling)
@@ -160,14 +157,14 @@ const syncBlock = (page, ctx) => {
   })
   const statusRowH = 106.84
   const statusH = 1 + CARD_PAD + statusRowH + (chips.length ? 38.71 : 0) + CARD_PAD + 1
-  const stops = [{ sid: 'setting-useMoonfinPlugin', x: X, y: PAD_TOP, w: CARD_W, h: statusH, press: (pg) => toggleMoonbase(pg) }]
+  const stops = [{ sid: 'setting-useMoonfinPlugin', x: X, y: PAD_TOP, w: CARD_W, h: statusH, press: (pg) => togglePlugin(pg) }]
   const out = {
     type: 'block',
     block: 'acct.sync',
     k: 'sync',
     statusY: PAD_TOP,
     statusH,
-    statusTitle: $L('Moonbase'),
+    statusTitle: $L('Server Plugin'),
     statusText: status.text,
     statusDot: status.dot || '#00000000',
     on: enabled,
@@ -284,62 +281,7 @@ const syncBlock = (page, ctx) => {
   return out
 }
 
-CUSTOM.moonbasePlugin = (page, row, ctx) => syncBlock(page, ctx)
-
-// Plex can't run plugins, so Moonbase for Plex runs beside it. Left empty the app looks next to
-// the Plex server. Saved when the keyboard closes, then Moonbase is looked for again.
-const moonbaseAddressSaved = (page) => {
-  const s = settings.all()
-  if (!s.useMoonfinPlugin || !getServerUrl() || !getApiKey()) {
-    page.ctx.actions.refreshPlugin()
-    return
-  }
-  forgetPlexMoonbase(getServerUrl())
-  checkSeerr(true)
-    .then((state) => {
-      page._ctxData.seerr = state
-      page.refresh()
-    })
-    .catch((e) => console.warn('[Settings] Moonbase for Plex not found:', e && e.message))
-}
-
-CUSTOM.moonbaseAddress = (page, row, ctx) => {
-  const serverId = ctx.activeServer && ctx.activeServer.serverId
-  const st = page._moonbaseAddress || (page._moonbaseAddress = { serverId: null, address: '' })
-  if (st.serverId !== serverId) {
-    st.serverId = serverId
-    st.address = ''
-    if (serverId) {
-      getPlexMoonbaseAddress(serverId).then(
-        (saved) => {
-          if (st.serverId !== serverId) return
-          st.address = saved
-          page.refresh()
-        },
-        () => {}
-      )
-    }
-  }
-  return inputBlock('moonbase-address', {
-    sid: 'setting-moonbaseAddress',
-    label: $L('Moonbase Address'),
-    value: st.address,
-    placeholder: plexMoonbaseUrl(ctx.serverUrl) || '',
-    purpose: 'url',
-    onLive: (value) => {
-      st.address = value
-      page.refresh()
-    },
-    onDone: async (value) => {
-      if (!serverId) return
-      const saved = normalizeMoonbaseAddress(value)
-      await setPlexMoonbaseAddress(serverId, saved)
-      st.address = saved
-      page.refresh()
-      moonbaseAddressSaved(page)
-    },
-  })
-}
+CUSTOM.serverPlugin = (page, row, ctx) => syncBlock(page, ctx)
 
 const seerrForm = (page) =>
   page._seerrForm || (page._seerrForm = { authType: 'jellyfin', username: '', password: '', submitting: false, message: '', error: '' })
@@ -372,9 +314,8 @@ const reloadSeerr = async (page) => {
 const seerrLogin = async (page) => {
   const f = seerrForm(page)
   const label = page.ctx.seerrLabel
-  const plexAccount = getServerType() === 'plex' && f.authType !== 'local'
   const username = f.username.trim()
-  if (!username && !plexAccount) {
+  if (!username) {
     f.message = ''
     f.error = $L('Enter username/email.')
     page.refresh()
@@ -385,7 +326,7 @@ const seerrLogin = async (page) => {
   f.error = ''
   page.refresh()
   try {
-    await seerrApi.moonfinLogin(username, f.password, plexAccount ? 'plex' : f.authType)
+    await seerrApi.moonfinLogin(username, f.password, f.authType)
     f.password = ''
     f.message = $L('Signed in to {seerrLabel}.').replace('{seerrLabel}', label)
     syncState(page).status = $L('Connected via Moonfin!')
@@ -420,7 +361,6 @@ const infoRow = (id, label, value) => ({ type: 'card', sid: 'info-' + id, title:
 CUSTOM.seerrPanel = (page, row, ctx) => {
   const f = seerrForm(page)
   const label = ctx.seerrLabel
-  const plex = ctx.serverType === 'plex'
   const out = []
   if (!ctx.settings.useMoonfinPlugin) {
     out.push({ type: 'text', style: 'authHint', k: 'seerr-hint', text: $L('Enable the Moonfin plugin first to sign in to {seerrLabel}.').replace('{seerrLabel}', label) })
@@ -429,14 +369,12 @@ CUSTOM.seerrPanel = (page, row, ctx) => {
   } else if (ctx.seerr.isEnabled && ctx.seerr.isAuthenticated) {
     let method = $L('Jellyfin Account')
     if (f.authType === 'local') method = $L('Local Account')
-    else if (plex) method = $L('Plex Account')
     out.push(infoRow('seerrConnStatus', $L('Status'), $L('Connected via Moonfin')))
     out.push(infoRow('seerrAuthType', $L('Sign-In Method'), method))
     if (page._ctxData.seerrUrl) out.push(infoRow('seerrUrl', $L('{seerrLabel} URL').replace('{seerrLabel}', label), page._ctxData.seerrUrl))
     if (ctx.seerr.user) out.push(infoRow('seerrUser', $L('User'), ctx.seerr.user.displayName || $L('Moonfin User')))
     out.push(actionButtons('seerr-out', [{ sid: 'seerr-signout', label: f.submitting ? $L('Signing Out...') : $L('Sign Out'), danger: true, disabled: f.submitting, press: (pg) => seerrLogout(pg) }]))
   } else {
-    const plexAccount = plex && f.authType !== 'local'
     const pick = (type) => (pg) => {
       const st = seerrForm(pg)
       st.authType = type
@@ -448,8 +386,8 @@ CUSTOM.seerrPanel = (page, row, ctx) => {
     out.push({
       type: 'card',
       sid: 'seerr-auth-jellyfin',
-      title: plex ? $L('Plex Account') : $L('Jellyfin Account'),
-      sub: plex ? $L('Use the Plex account you signed in with') : $L('Use your Jellyfin username and password'),
+      title: $L('Jellyfin Account'),
+      sub: $L('Use your Jellyfin username and password'),
       subTone: 'caption',
       trail: 'check',
       on: f.authType === 'jellyfin',
@@ -467,42 +405,41 @@ CUSTOM.seerrPanel = (page, row, ctx) => {
       selected: f.authType === 'local',
       press: pick('local'),
     })
-    if (!plexAccount) {
-      out.push(
-        inputBlock('seerr-user', {
-          sid: 'seerr-username-input',
-          label: $L('Username / Email'),
-          value: f.username,
-          placeholder: f.authType === 'local' ? $L('Local username or email') : $L('Jellyfin username'),
-          purpose: f.authType === 'local' ? 'email' : 'username',
-          onDone: (value) => {
-            f.username = value
-            f.message = ''
-            f.error = ''
-            page.refresh()
-          },
-        })
-      )
-      out.push(
-        inputBlock('seerr-pass', {
-          sid: 'seerr-password-input',
-          label: $L('Password'),
-          value: f.password,
-          secret: true,
-          onDone: (value) => {
-            f.password = value
-            f.message = ''
-            f.error = ''
-            page.refresh()
-            // Enter in the password field signs in.
-            if (!f.submitting) seerrLogin(page)
-          },
-        })
-      )
-    }
+    out.push(
+      inputBlock('seerr-user', {
+        sid: 'seerr-username-input',
+        label: $L('Username / Email'),
+        value: f.username,
+        placeholder: f.authType === 'local' ? $L('Local username or email') : $L('Jellyfin username'),
+        purpose: f.authType === 'local' ? 'email' : 'username',
+        onDone: (value) => {
+          f.username = value
+          f.message = ''
+          f.error = ''
+          page.refresh()
+        },
+      })
+    )
+    out.push(
+      inputBlock('seerr-pass', {
+        sid: 'seerr-password-input',
+        label: $L('Password'),
+        value: f.password,
+        secret: true,
+        onDone: (value) => {
+          f.password = value
+          f.message = ''
+          f.error = ''
+          page.refresh()
+          // Enter in the password field signs in.
+          if (!f.submitting) seerrLogin(page)
+        },
+      })
+    )
+  
     out.push(
       actionButtons('seerr-in', [
-        { sid: 'seerr-signin', label: f.submitting ? $L('Signing In...') : $L('Sign In'), disabled: f.submitting || (!plexAccount && !f.username.trim()), press: (pg) => seerrLogin(pg) },
+        { sid: 'seerr-signin', label: f.submitting ? $L('Signing In...') : $L('Sign In'), disabled: f.submitting || !f.username.trim(), press: (pg) => seerrLogin(pg) },
       ])
     )
   }
@@ -965,7 +902,6 @@ const logFilters = () => {
     { id: 'all', label: 'All' },
     { id: C.NETWORK, label: 'Network' },
     { id: C.PLAYBACK, label: 'Playback' },
-    { id: C.SYNCPLAY, label: 'SyncPlay' },
     { id: C.APP, label: 'Application' },
     { id: C.AUTHENTICATION, label: 'Auth' },
     { id: C.NAVIGATION, label: 'Navigation' },
@@ -1061,13 +997,6 @@ SCREENS.diagnostics = {
         ])
       )
     }
-    const ping = page.ctx.seerr.pluginInfo
-    const unavailable = !acceptsReports(getServerType(), ping && ping.clientLogSupported)
-      ? getServerType() === 'emby'
-        ? $L('This Emby server needs the Moonfin plugin, with client log upload turned on.')
-        : $L('This server needs Moonbase, with client log upload turned on.')
-      : null
-    if (unavailable) out.push({ type: 'text', k: 'unavail', text: unavailable })
     if (view.message) out.push({ type: 'text', style: 'status', k: 'msg', text: view.message })
     out.push(
       buttonsBlock('logBtns', [
@@ -1084,7 +1013,7 @@ SCREENS.diagnostics = {
           sid: 'log-send',
           label: view.sending ? $L('Sending...') : $L('Send Report'),
           primary: true,
-          disabled: view.sending || !!unavailable,
+          disabled: view.sending,
           press: async (pg) => {
             view.sending = true
             view.message = ''
@@ -1258,7 +1187,7 @@ SCREENS.themes = {
 SCREENS.clearAllData = async () => {
   settings.update({ ...defaultSettings })
   // Signed out first, so the server logins end and nothing is saved back after the wipe.
-  await auth.signOutAll().catch(() => {})
+  await auth.logout().catch(() => {})
   await clearAllStorage()
   window.location.reload()
 }

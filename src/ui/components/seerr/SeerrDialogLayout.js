@@ -507,7 +507,7 @@ export const reportDialog = ({ t, s, focusId, scroll, clipBody }) => coreDialog(
     d.focus('message', row++, x, y, w, fh)
     y += fh
     if (s.hint) {
-      // Silo's hint under the field: why Submit is off, or what Silo said went wrong.
+      // The hint under the field: why Submit is off, or what went wrong.
       const lh = dp(12.5) * 1.43
       const lines = wrapText(s.hint, dp(12.5), 'regular', w, ROW_LS)
       y += dp(6)

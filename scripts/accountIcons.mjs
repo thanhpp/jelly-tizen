@@ -16,8 +16,6 @@ for (const name of ['person', 'home', 'checkRounded', 'lockOutline', 'dnsOutline
 }
 
 icons.acc_jellyfin = fill(SERVER_LOGOS.jellyfin, '0 0 256 256')
-icons.acc_plex = fill(SERVER_LOGOS.plex, '0 0 256 256')
-icons.acc_silo = fill(SERVER_LOGOS.silo)
 icons.acc_emby = fill(SERVER_LOGOS.emby, '0 0 712.601 712.601', (p) => `<g transform="translate(64 64) scale(0.82)">${p}</g>`)
 
 // The keyboard's filled glyphs (Classic) and its outlined ones (Glass, Docked).

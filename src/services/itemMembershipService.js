@@ -1,5 +1,5 @@
 // Discovers and caches whether an item belongs to any playlists or collections
-// on the media server (Jellyfin, Emby, Plex, Silo).
+// on the media server (Jellyfin, Emby).
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const COLLECTION_FETCH_LIMIT = 500;

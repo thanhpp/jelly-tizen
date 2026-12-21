@@ -1,5 +1,5 @@
 import {getApiKey, getServerUrl, api} from './jellyfinApi';
-import {moonbaseAssetUrl, moonbaseEndpoint} from './moonbaseEndpoint';
+import {pluginAssetUrl, pluginEndpoint} from './serverPlugin';
 import {mediaServerQueue} from '../utils/requestQueue';
 import {RATING_SETTING_KEYS, ratingKey} from '../utils/ratingSources';
 import {fetchWithTimeout} from '../utils/fetchTimeout';
@@ -38,7 +38,7 @@ const RATING_SOURCES = {
 const getIconUrl = (baseUrl, source, rating) => {
 	const info = RATING_SOURCES[source];
 	if (!info) return '';
-	const asset = (file) => moonbaseAssetUrl(baseUrl, `/Moonfin/Assets/${file}`, getApiKey());
+	const asset = (file) => pluginAssetUrl(baseUrl, `/Moonfin/Assets/${file}`, getApiKey());
 
 	const score = rating?.score;
 
@@ -215,7 +215,7 @@ export const fetchRatings = async (serverUrl, item, options = {}) => {
 	try {
 		// profile=tv makes the plugin filter with the same profile this app syncs its
 		// settings to, rather than the global one.
-		const endpoint = await moonbaseEndpoint(baseUrl, getApiKey());
+		const endpoint = await pluginEndpoint(baseUrl, getApiKey());
 		if (!endpoint) return [];
 		const url = `${endpoint.base}/Moonfin/MdbList/Ratings?type=${encodeURIComponent(contentType)}&tmdbId=${encodeURIComponent(tmdbId)}&profile=tv`;
 		const fetchOptions = {
@@ -301,7 +301,7 @@ export const fetchEpisodeRatings = async (serverUrl, item, options = {}) => {
 	if (!baseUrl) return [];
 
 	try {
-		const endpoint = await moonbaseEndpoint(baseUrl, getApiKey());
+		const endpoint = await pluginEndpoint(baseUrl, getApiKey());
 		if (!endpoint) return [];
 		const url = `${endpoint.base}/Moonfin/Tmdb/EpisodeRating?tmdbId=${encodeURIComponent(seriesTmdbId)}&season=${encodeURIComponent(season)}&episode=${encodeURIComponent(episode)}`;
 		const fetchOptions = {headers: endpoint.headers};
@@ -370,7 +370,7 @@ export const fetchTmdbSeasonRatings = async (serverUrl, tmdbId, season, options 
 	const baseUrl = serverUrl || getServerUrl();
 	if (!baseUrl) return null;
 	try {
-		const endpoint = await moonbaseEndpoint(baseUrl, getApiKey());
+		const endpoint = await pluginEndpoint(baseUrl, getApiKey());
 		if (!endpoint) return null;
 		const url = `${endpoint.base}/Moonfin/Tmdb/SeasonRatings?tmdbId=${encodeURIComponent(tmdbId)}&season=${encodeURIComponent(season)}`;
 		const fetchOptions = {
@@ -404,7 +404,7 @@ export const fetchWatchingNow = async (serverUrl, options = {}) => {
 		}
 	}
 	try {
-		const endpoint = await moonbaseEndpoint(baseUrl, getApiKey());
+		const endpoint = await pluginEndpoint(baseUrl, getApiKey());
 		if (!endpoint) return watchingNowCache[cacheKey]?.data || null;
 		const url = `${endpoint.base}/Moonfin/MdbList/WatchingNow?profile=tv`;
 		const fetchOptions = {

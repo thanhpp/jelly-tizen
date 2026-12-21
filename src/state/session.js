@@ -18,29 +18,7 @@ import { readPinStatusAhead } from '../services/serverPinApi.js'
 
 let loginSync = Promise.resolve()
 
-// The libraries are read again whenever Multi-Server Libraries or Merge Libraries by Type changes.
-const libraryMode = () => `${!!settings.get('unifiedLibraryMode')}|${!!settings.get('mergeLibrariesByType')}`
-const reloadLibraries = () =>
-  loadLibraries()
-    .then((libs) => {
-      const store = getStore()
-      if (store) store.libraries = libs
-    })
-    .catch(() => {})
-settings.onChange((keys) => {
-  if (keys.indexOf('unifiedLibraryMode') >= 0 || keys.indexOf('mergeLibrariesByType') >= 0) reloadLibraries()
-})
-
-// A pull from the server profile is silent, so a library mode it brings in is caught here.
-const readSettings = (pull) => {
-  const mode = libraryMode()
-  return pull()
-    .catch((e) => console.warn('[session] settings sync', e))
-    .then(() => {
-      if (libraryMode() !== mode) reloadLibraries()
-    })
-}
-const readLatestSettings = () => readSettings(pullLatestSettings)
+const readLatestSettings = () => pullLatestSettings().catch((e) => console.warn('[session] settings sync', e))
 
 // Coming back to the front picks up settings and themes changed elsewhere meanwhile.
 watchAppVisible((hidden) => {
@@ -51,14 +29,11 @@ watchAppVisible((hidden) => {
 // Settles once this sign-in's pull from the server profile is done, whichever way it went.
 export const settingsRead = () => loginSync
 
-// Launch sends what signing in reads along with the user's own read, so it's in by the time the sign-in
-// asks. Silo answers nothing for a locked profile until its PIN is in.
+// Launch sends what signing in reads along with the user's own read, so it's in by the time the sign-in asks.
 export const readSignInAhead = () => {
-  const type = getServerType()
-  if (type === 'silo') return
   refreshGameLibraries()
-  if (!settings.get('unifiedLibraryMode')) readLibrariesAhead()
-  readPinStatusAhead({ serverUrl: getServerUrl(), accessToken: getApiKey(), serverType: type, userId: getUserId() })
+  readLibrariesAhead()
+  readPinStatusAhead({ serverUrl: getServerUrl(), accessToken: getApiKey(), userId: getUserId() })
   checkSeerr()
 }
 
@@ -77,7 +52,7 @@ export const afterSignIn = async () => {
   const [, libraries] = await Promise.all([refreshGameLibraries().catch(() => {}), loadLibraries().catch(() => [])])
   store.libraries = libraries
   store.navSection = 'home'
-  loginSync = readSettings(syncOnLogin)
+  loginSync = syncOnLogin().catch((e) => console.warn('[session] settings sync', e))
   watchAccess(store.userId)
   checkSeerrOnSignIn()
     .then(() => {

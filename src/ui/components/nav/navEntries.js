@@ -11,7 +11,6 @@ import { browseRefresh } from '../../../state/browseCache.js'
 import { isKidsMode } from '../../../utils/kidsMode.js'
 import { isLiveTvLibrary, librariesForNav } from '../../../utils/liveTvLibrary.js'
 import { libraryIcon } from '../../../utils/libraryLook.js'
-import { isInGroup, state as partyState } from '../../../state/watchParty.js'
 import { friendsState } from './friends.js'
 
 // `store` is read so a computed that calls this re-runs when the libraries, Seerr or the settings
@@ -33,7 +32,6 @@ export const navVisibility = (store, friendsTick = 0, prefs = null) => {
     showLiveTv,
     showSeerr: !kids && !!(seerr.enabled || seerr.issuesOnly) && s.showSeerrButton !== false,
     showCalendar: !kids && s.showCalendarButton !== false && !!(seerr.pluginInfo && seerr.pluginInfo.calendarAvailable === true),
-    showSyncPlay: !kids && s.syncplayEnabled !== false && s.showSyncPlayButton !== false,
     navLibraries,
     showLibraries: !kids && s.showLibrariesInToolbar !== false && navLibraries.length > 0,
     showMessages: s.showServerMessagesButton === true && shell.messages > 0,
@@ -43,9 +41,6 @@ export const navVisibility = (store, friendsTick = 0, prefs = null) => {
     friendsBadge: friends.badge,
     librariesIndividually: s.showLibrariesIndividually === true,
     seerrLabel: seerr.displayName || store.seerrName || 'Seerr',
-    // Watch Parties is marked while a room is open or a SyncPlay group is joined. The store's flag
-    // means something wider (a title can be picked for a room), so it's only read to recompute.
-    watchPartyActive: store.watchPartyActive !== null && (isInGroup() || !!(partyState().party && partyState().party.room)),
     unreadCount: shell.unread,
     alwaysExpanded: s.navbarAlwaysExpanded === true,
     showClock: s.showClock !== false,
@@ -63,17 +58,14 @@ export const navEntries = (vis, { side = false, splitLibraries = false, nowPlayi
   const add = (shown, entry) => {
     if (shown) entries.push(entry)
   }
-  const syncPlay = { key: 'syncplay', label: $L('Watch Parties'), icon: 'icons/nav_syncplay.webp', action: 'party', active: vis.watchPartyActive }
   add(true, { key: 'home', view: 'home', label: $L('Home'), icon: 'icons/nav_home.webp', route: '/home' })
   add(true, { key: 'search', view: 'search', label: $L('Search'), icon: 'icons/nav_search.webp', route: '/search' })
   add(vis.showShuffle, { key: 'shuffle', label: $L('Surprise me'), icon: 'icons/nav_featured_seasonal_and_gifts.webp', action: 'shuffle' })
   add(vis.showGenres, { key: 'genres', view: 'genres', label: $L('Genres'), icon: 'icons/nav_genres.webp', route: '/genres' })
   add(vis.showFavorites, { key: 'favorites', view: 'favorites', label: $L('Favorites'), icon: 'icons/nav_favorites.webp', route: '/favorites' })
   add(vis.showLiveTv, { key: 'livetv', view: 'livetv', label: $L('Live TV'), icon: 'icons/nav_live_tv.webp', route: '/livetv' })
-  add(vis.showSyncPlay && !side, syncPlay)
   add(vis.showSeerr, { key: 'discover', view: 'seerr', label: vis.seerrLabel, icon: 'icons/nav_seerr.webp', route: '/seerr' })
   add(vis.showCalendar, { key: 'calendar', view: 'calendar', label: $L('Calendar'), icon: 'icons/nav_calendar_month_rounded.webp', route: '/calendar' })
-  add(vis.showSyncPlay && side, syncPlay)
   if (vis.showLibraries && (splitLibraries || vis.librariesIndividually)) {
     vis.navLibraries.forEach((lib) => entries.push(libraryEntry(lib)))
   } else {
@@ -110,10 +102,6 @@ export const openEntry = (nav, entry) => {
   }
   if (entry.action === 'account') {
     if (app) app.openAccount()
-    return
-  }
-  if (entry.action === 'party') {
-    if (app) app.openParty()
     return
   }
   if (entry.action === 'messages') {

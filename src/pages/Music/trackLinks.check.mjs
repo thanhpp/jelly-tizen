@@ -17,7 +17,7 @@ assert.deepEqual(
 )
 assert.equal(trackLinks({ AlbumId: 'al1', Album: 'Blue' })[0].name, 'Blue')
 
-// Plex builds ids with String(), so a missing key turns into text.
+// Ids built with String() turn a missing key into text.
 assert.deepEqual(ids({ AlbumId: 'undefined', AlbumArtists: [{ Name: 'Band', Id: 'undefined' }] }), [])
 assert.deepEqual(ids({ AlbumId: 'null', ArtistItems: [{ Id: '', Name: 'X' }, { Id: 'ar1', Name: '' }, null] }), [])
 assert.deepEqual(ids({ AlbumId: 7 }), ['album:7'])

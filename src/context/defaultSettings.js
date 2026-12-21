@@ -71,9 +71,6 @@ export const defaultSettings = {
 	playerZoomMode: 'fit',
 	mediaSegmentAutoHide: 'off',
 	cinemaModeEpisodesEnabled: false,
-	xboxNativePlayer: true,
-	xboxDolbyVision: true,
-	xboxPassthrough: false,
 	trickPlayMode: 'single',
 	trickPlayPreviewScale: 30,
 	trickPlayVerticalPosition: 0,
@@ -82,16 +79,10 @@ export const defaultSettings = {
 	showChapterMarkers: false,
 	assDirectPlay: true,
 	waitForAssSubtitles: false,
-	webosEmbeddedTextSubtitles: false,
 	audioPassthroughMode: 'auto',
 	maxAudioChannels: 0,
 	transcodeAudioCodecs: [],
 	downmixToStereo: false,
-	syncPlayAdvancedCorrectionEnabled: true,
-	syncPlayEnableSyncCorrection: true,
-	syncPlayUseSkipToSync: true,
-	syncPlayMinDelaySkipToSync: 2000,
-	syncPlayExtraTimeOffset: 0,
 	autoPlay: true,
 	// Off by default because every intro costs a full player teardown and reopen before
 	// the film, which is slow on older sets.
@@ -197,9 +188,7 @@ export const defaultSettings = {
 	mediaBarLibraryIds: [],
 	mediaBarCollectionIds: [],
 	mediaBarExternalLists: [],
-	unifiedLibraryMode: false,
 	// Every server's movie libraries as one Movies library and their show libraries as one TV Shows library.
-	mergeLibrariesByType: false,
 	useMoonfinPlugin: false,
 	// The plugin profile this device syncs with. Empty follows the TV profile. It's a choice
 	// about this device rather than the account, so it never syncs.
@@ -250,10 +239,7 @@ export const defaultSettings = {
 	// Hours added to every displayed time. Local only, because it corrects this TV
 	// rather than the account.
 	timeOffsetHours: 0,
-	autoLoginBehavior: 'lastUser',
-	// The account the currentUser behavior pins, captured when it's chosen.
-	autoLoginServerId: '',
-	autoLoginUserId: '',
+	autoLogin: true,
 	alwaysAuthenticate: false,
 	pinCodeProtection: false,
 	pinCode: '0000',
@@ -275,7 +261,6 @@ export const defaultSettings = {
 	kidsModeMovieIds: [],
 	kidsModeGameIds: [],
 	kidsModeGrownUps: [],
-	serverSortBy: 'name',
 	exitConfirmation: true,
 	navbarPosition: 'top',
 	// A value this app doesn't know draws classic.
@@ -407,13 +392,6 @@ export const defaultSettings = {
 	uiScale: 1.0,
 	enablePgsRendering: true,
 	// The Watch Parties master toggle, kept on its old SyncPlay key.
-	syncplayEnabled: true,
-	syncplayAutoOpen: false,
-	showSyncPlayButton: true,
-	// What Start makes on Jellyfin with Moonbase, moonbase or syncplay, while joining follows the room.
-	watchPartyService: 'moonbase',
-	watchPartyChatOverlay: true,
-	watchPartyAlerts: false,
 	videoStartDelay: 0,
 	liveTvSkipGuide: false,
 	liveTvChannelSortBy: 'number',
@@ -466,9 +444,4 @@ export const defaultSettings = {
 	focusBorderColor: '',
 	navbarOpacity: 50,
 	navbarColor: 'gray',
-	// When the webOS WebView rejects a server's certificate (net::ERR_INSECURE_RESPONSE), this lets
-	// the bundled Node service fetch with certificate checks off. Kept on the TV, never synced.
-	allowInsecureCerts: false,
-	// webOS only, and kept on the TV rather than synced.
-	keepDevModeAlive: true
 };

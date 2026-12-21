@@ -1,10 +1,9 @@
-import {getApiKey, getAuthHeader, getServerType, getServerUrl} from './jellyfinApi';
+import {getAuthHeader, getServerUrl} from './jellyfinApi';
 import {mediaServerQueue} from '../utils/requestQueue';
 import {fetchWithTimeout} from '../utils/fetchTimeout';
-import {findPlexMoonbase, plexMoonbaseBase} from './plexMoonbase';
 import {loadCoreIconPaths} from '../utils/coreIconPaths';
 
-// The labels the admin's Moonbase rules put on the server's own posters, such as 4K or VFQ. Asked for
+// The labels the admin's plugin rules put on the server's own posters, such as 4K or VFQ. Asked for
 // in batches and kept for the session, keyed by the id the card sent.
 
 // Long enough for a screen of cards to join one request.
@@ -36,14 +35,10 @@ let labelLook = null;
 // Bumped by a sign out or server switch, so an answer still on its way is dropped.
 let generation = 0;
 
-// Silo has no such route.
-const servesLabels = () => {
-	const type = getServerType();
-	return (type === 'jellyfin' || type === 'emby' || type === 'plex') && Boolean(getServerUrl());
-};
+const servesLabels = () => Boolean(getServerUrl());
 
-// Where Moonbase answers: the server itself, or on Plex the companion next to it.
-export const posterLabelsBase = () => (getServerType() === 'plex' ? plexMoonbaseBase(getServerUrl()) : getServerUrl());
+// Where the plugin answers: the server itself.
+export const posterLabelsBase = () => getServerUrl();
 
 const isUnavailable = () => {
 	if (!unavailableAt) return false;
@@ -54,16 +49,11 @@ const isUnavailable = () => {
 
 const notify = (ids) => ids.forEach((id) => watchers.get(id)?.forEach((listener) => listener()));
 
-// On Plex the companion is looked up first, so a Moonbase address set in Settings Sync is used, and a server without
-// one reads as a 404.
-const request = async (query) => {
-	if (getServerType() === 'plex' && !(await findPlexMoonbase(getServerUrl(), getApiKey()))) return {ok: false, status: 404};
-	return mediaServerQueue.run(() => fetchWithTimeout(
-		`${posterLabelsBase()}/Moonfin/PosterBadges/Items?${query}profile=tv`,
-		{headers: {Authorization: getAuthHeader()}},
-		TIMEOUT_MS
-	));
-};
+const request = (query) => mediaServerQueue.run(() => fetchWithTimeout(
+	`${posterLabelsBase()}/Moonfin/PosterBadges/Items?${query}profile=tv`,
+	{headers: {Authorization: getAuthHeader()}},
+	TIMEOUT_MS
+));
 
 const text = (value, fallback = '') => (typeof value === 'string' ? value : fallback);
 
@@ -145,7 +135,7 @@ async function flush () {
 	try {
 		const response = await request(`ids=${ids.map(encodeURIComponent).join(',')}&`);
 		if (asked !== generation) return;
-		// An older Moonbase, or none at all.
+		// An older plugin, or none at all.
 		if (response.status === 404) {
 			unavailableAt = Date.now();
 			pending.clear();

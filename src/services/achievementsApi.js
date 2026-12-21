@@ -1,5 +1,5 @@
 // Client for the Achievement Badges plugin. It's a separate Jellyfin plugin rather than part of
-// Moonbase, so it lives under /Plugins/AchievementBadges and is probed on its own.
+// the plugin, so it lives under /Plugins/AchievementBadges and is probed on its own.
 //
 // Nothing here throws. A server without the plugin answers 404 on every route, and the panel
 // wants an empty screen then rather than a pile of errors, so a failed call reads as no answer.

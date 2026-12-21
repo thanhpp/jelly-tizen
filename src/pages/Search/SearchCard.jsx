@@ -9,7 +9,7 @@ import { hex } from '../../ui/color.js'
 // A search result card. It's purely visual, the row or grid that owns it passes focused. The art's
 // badges and the admin's poster labels sit inside the 3px frame.
 // card: { w, imgH, image, circle, placeholder, title, titleFont, subtitle, subtitleFont, watched, h,
-//   serverName, serverW, serverFont, servers, serversW, labelsId, labelsTop, labelsTopRight, labelsBottom }
+//   labelsId, labelsTop, labelsTopRight, labelsBottom }
 const COVER = { resizeMode: { type: 'cover' } }
 const CLEAR = '#00000000'
 const WHITE_EDGE = { width: 1.5, color: hex('#ffffff') }
@@ -73,36 +73,6 @@ export default function SearchCard(props) {
           }
         >
           <view x={3} y={3} width={c().w - 6} height={c().imgH - 6} borderRadius={innerRadius()} src={c().image} textureOptions={COVER} />
-        </Show>
-      </view>
-      <view>
-        <Show when={c().servers}>
-          <view x={9} y={c().imgH - 41} width={c().serversW} height={30}>
-            <view width={c().serversW} height={30} borderRadius={15} color={CLEAR} shadow={MERGED_SHADOW} />
-            <view width={c().serversW} height={30} borderRadius={15} color="#000000bf" border={WHITE_EDGE} />
-            <view x={9} y={6} width={18} height={18} src="icons/dns.webp" color="#ffffff" />
-            <text fontFamily={boldFont} fontSize={18} x={31} y={6} lineHeight={18} color="#ffffff">
-              {c().servers}
-            </text>
-          </view>
-        </Show>
-      </view>
-      <view>
-        <Show when={c().serverName}>
-          <view x={c().w - 11 - c().serverW} y={11} width={c().serverW} height={41} borderRadius={4} color="#000000bf">
-            <text
-              fontFamily={c().serverFont}
-              fontSize={18}
-              x={10}
-              y={4 + shift18}
-              lineHeight={33}
-              maxWidth={c().serverW - 20}
-              maxLines={1}
-              color="#ffffff"
-            >
-              {c().serverName}
-            </text>
-          </view>
         </Show>
       </view>
       <view>

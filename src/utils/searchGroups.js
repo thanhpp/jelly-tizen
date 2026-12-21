@@ -1,7 +1,6 @@
 import $L from '../services/i18n.js';
 import * as gamesApi from '../services/gamesApi';
 import {foldForSearch} from './accentFolding';
-import {deduplicateMediaItems} from './mediaDedup';
 
 const RESULT_CAP = 24;
 
@@ -45,7 +44,7 @@ export const groupSearchResults = (items) => {
 	});
 	return groups
 		.filter((g) => buckets[g.key] && buckets[g.key].length > 0)
-		.map((g) => ({...g, items: deduplicateMediaItems(buckets[g.key]).slice(0, RESULT_CAP)}));
+		.map((g) => ({...g, items: buckets[g.key].slice(0, RESULT_CAP)}));
 };
 
 // Jellyfin fills the page with whatever matched first, so lots of episodes or audiobook

@@ -331,7 +331,7 @@ export default function Settings(props) {
     if (!row) return null
     // Judged with the value a picker is trying, as the preview draws it.
     const judged = tr && tr.key === row.key ? { ...all, [row.key]: tr.value } : all
-    const blocked = row.key ? rowOptionsBlockedReason(row.key, judged, ctx().hasMultipleServers) : null
+    const blocked = row.key ? rowOptionsBlockedReason(row.key, judged) : null
     return blocked ? { ...row, blocked } : row
   })
   const scenes = createMemo(() => {
@@ -597,10 +597,6 @@ export default function Settings(props) {
   }
   const applySetting = (key, value) => {
     const c = ctx()
-    if (key === 'autoLoginBehavior' && value === 'currentUser') {
-      const active = c.activeServer
-      settings.update({ autoLoginServerId: (active && active.serverId) || '', autoLoginUserId: (active && active.userId) || '' })
-    }
     settings.set(key, value)
     if (key === 'uiLanguage' && c.actions.changeLanguage) c.actions.changeLanguage(value)
   }
@@ -1197,7 +1193,6 @@ export default function Settings(props) {
             accent={p().accent}
             stageProps={p()}
             colH={COL_H}
-            multiServer={ctx().hasMultipleServers}
             bg={theme().page}
             hasLiveTv={ctx().hasLiveTv}
             onPickScene={setScene}

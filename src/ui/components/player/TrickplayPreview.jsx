@@ -1,6 +1,5 @@
 import { Index, createEffect, createMemo, createSignal, on } from 'solid-js'
 import { getServerUrl, getApiKey } from '../../../services/jellyfinApi.js'
-import { plexTrickplayFrameUrl } from '../../../utils/plexUrls.js'
 import { planSeekSheetIndexes, trickplayTile } from '../../../utils/trickplaySheets.js'
 import { VERTICAL_TRAVEL_TOP_MARGIN, planTrickplayPreview } from '../../../utils/trickplayLayout.js'
 import * as settings from '../../../state/settings.js'
@@ -34,11 +33,8 @@ export default function TrickplayPreview(props) {
   const [arrived, setArrived] = createSignal(0)
   let shown = null
 
-  // Silo's sheets come with their own addresses, Plex's frames from its part.
   const urlFor = (imageIndex) => {
     const tp = props.tp
-    if (tp.info && tp.info.SiloSheets) return tp.info.SiloSheets[imageIndex] || null
-    if (tp.info && tp.info.PlexPartId) return plexTrickplayFrameUrl(getServerUrl(), tp.info, imageIndex)
     return `${getServerUrl()}/Videos/${tp.itemId}/Trickplay/${tp.width}/${imageIndex}.jpg?MediaSourceId=${tp.sourceId}&ApiKey=${getApiKey()}`
   }
   // A tile that isn't up yet is asked for, and the tiles are worked out again when it lands.

@@ -3,7 +3,7 @@ import {selectPreferredAudioStream} from '../utils/audioTrackSelection';
 import {getPerfTier} from '../utils/perfTier';
 import {isUnownedSeerrTitle, outsideTitleIds} from '../utils/tmdbThumb';
 import {fetchTmdbDetails} from './externalRowsApi';
-import {createApiForServer, getApiKey, getServerType, getServerUrl, getTokenParam} from './jellyfinApi';
+import {getApiKey, getServerType, getServerUrl, getTokenParam} from './jellyfinApi';
 import {moonfinPing} from './seerrApi';
 
 // What a home row card plays when it has been focused for a moment: a short, low
@@ -49,11 +49,7 @@ export const mediaPreviewAllowedOnDevice = ({platform, legacyTizen = false, webo
 	return true;
 };
 
-// A row from another server carries its own credentials.
-export const previewApiFor = (item, api) =>
-	(item?._serverUrl && item?._serverAccessToken
-		? createApiForServer(item._serverUrl, item._serverAccessToken, item._serverUserId, item._serverType)
-		: api);
+export const previewApiFor = (item, api) => api;
 
 export const previewServerOf = (item) => ({
 	serverUrl: item?._serverUrl || getServerUrl(),
@@ -117,7 +113,7 @@ const DETAILS_KEPT = 40;
 const keptDetails = new Map();
 const keptKey = (item, ids) => `${previewServerOf(item).serverUrl}|${ids.type}:${ids.tmdbId || ''}:${ids.imdbId || ''}`;
 
-// What TMDB holds for an outside title, through Moonbase, when the plugin can look titles up there.
+// What TMDB holds for an outside title, through the plugin, when the plugin can look titles up there.
 export const outsideTitleDetails = (item) => {
 	const ids = outsideTitleIds(item);
 	if (!ids) return Promise.resolve(null);
@@ -175,8 +171,7 @@ export const resolveTrailerSource = async (api, item, youtube) => {
 	}
 	const target = local ? await resolvePreviewTarget(api, local) : null;
 	if (target) return {target};
-	const searches = youtube.searchesForTrailer(item, getServerType());
-	let subject = subjectId === item.Id && (Array.isArray(item.RemoteTrailers) || searches) ? item : null;
+	let subject = subjectId === item.Id && Array.isArray(item.RemoteTrailers) ? item : null;
 	if (!subject) {
 		try {
 			subject = await api.getItem(subjectId);
@@ -184,8 +179,7 @@ export const resolveTrailerSource = async (api, item, youtube) => {
 			return null;
 		}
 	}
-	let youTubeId = extractYouTubeId(subject);
-	if (!youTubeId && searches) youTubeId = extractYouTubeId({RemoteTrailers: await youtube.searchedTrailers(subject)});
+	const youTubeId = extractYouTubeId(subject);
 	return youTubeId ? {youTubeId} : null;
 };
 

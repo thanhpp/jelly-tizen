@@ -1,6 +1,6 @@
 // What the media bars share: the image addresses they ask for, the carousel timer, the new release
 // labels loaded beside the slides and the details line.
-import { getServerUrl, createApiForServer, api } from '../../../services/jellyfinApi.js'
+import { getServerUrl, api } from '../../../services/jellyfinApi.js'
 import { formatDuration, getFeaturedBackdropUrl, getImageUrl, getLogoUrl } from '../../../utils/helpers.js'
 import { carouselIntervalMs } from '../../../utils/carouselTiming.js'
 import { loadNewReleases, newReleaseKindsOf } from '../../../utils/mediaBarNewRelease.js'
@@ -123,7 +123,7 @@ const releasesFor = (items) => {
   const key = [s.mediaBarNewReleaseDays, s.mediaBarNewMovieDays, s.mediaBarNewReleaseKinds, s.mediaBarNewMovieDetail, hideWatched].join('|')
   const hit = releaseCache && releaseCache.get(items)
   if (hit && hit.key === key) return hit.p
-  const apiFor = (item) => (item._serverUrl && item._serverAccessToken ? createApiForServer(item._serverUrl, item._serverAccessToken, item._serverUserId) : api)
+  const apiFor = () => api
   const p = loadNewReleases(
     items,
     { days: s.mediaBarNewReleaseDays, movieDays: s.mediaBarNewMovieDays, kinds: newReleaseKindsOf(s.mediaBarNewReleaseKinds), tagline: s.mediaBarNewMovieDetail !== false, hideWatched },

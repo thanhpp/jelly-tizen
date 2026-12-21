@@ -52,7 +52,7 @@ const themeAtlas = (f) => f.type === 'msdf' && !!f.font
 
 // What launch loads. The theme atlases are 10 MB of the 27 MB of textures the atlases take, so each
 // waits until the active theme sets text in its font (themeFonts).
-export const rendererFonts = (webos) => FONTS.filter((f) => !themeAtlas(f) && !f.lazy && (!f.webos || webos)).map(forRenderer)
+export const rendererFonts = () => FONTS.filter((f) => !themeAtlas(f) && !f.lazy && !f.webos).map(forRenderer)
 
 // Finds a family's atlas, for the renderer to load when text first uses it.
 export const fontOnDemand = (family) => {

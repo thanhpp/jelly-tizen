@@ -16,8 +16,7 @@ export const normalizeRatingStyle = (style) => (
 	PERSONAL_RATING_STYLES.indexOf(style) >= 0 ? style : 'thumbs'
 );
 
-// Only Jellyfin and Emby keep a score between whole points. Silo rounds it and Plex has no score,
-// so those stay on the default steps.
+// Only Jellyfin and Emby keep a score between whole points.
 export const fractionalRatings = (serverType) => serverType === 'jellyfin' || serverType === 'emby';
 
 export const ratingIntervalsOn = (serverType, configured) => (

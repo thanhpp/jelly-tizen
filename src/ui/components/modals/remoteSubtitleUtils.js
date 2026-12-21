@@ -58,8 +58,8 @@ export const subtitleDownloadLanguages = (picked, guess) => {
 
 // Searches every language at once and lists the results language by language,
 // in the order given. A language that fails is left out, and its error only
-// surfaces when no language found anything. Only Silo reads mediaSourceId, the
-// version to find subtitles for.
+// surfaces when no language found anything. mediaSourceId is the version to find
+// subtitles for.
 export const searchRemoteSubtitlesIn = async (api, itemId, languages, mediaSourceId = null) => {
 	const settled = await Promise.allSettled(
 		languages.map((language) => api.searchRemoteSubtitles(itemId, language, null, mediaSourceId))

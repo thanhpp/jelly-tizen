@@ -5,13 +5,11 @@ import Keyboard from '../../ui/components/Keyboard.jsx'
 import { usesNativeKeyboard } from '../../ui/components/account/nativeInput.js'
 import { spacingFor, textWidth, themeDy, wrapLines } from '../../ui/components/account/look.js'
 import { OverNav } from '../../ui/layers.jsx'
-import { fontFor, normalLine, normalShift, textReady, uiFont } from '../../ui/text.js'
+import { fontFor, normalLine, textReady, uiFont } from '../../ui/text.js'
 import { hex } from '../../ui/color.js'
 import { rgba, shadowColor, theme } from '../../ui/theme.js'
 import { afterPin, forgotPin, leavePin, submitPin } from '../../state/shell/gate.js'
 import { getStore } from '../../state/store.js'
-import { getApiKey } from '../../services/jellyfinApi.js'
-import { rememberSignInPin, signInPinRemembered } from '../../services/serverPinApi.js'
 import { router } from '../../app/router.js'
 
 // While the number pad is up the card moves to the top and the checkbox and buttons step aside,
@@ -28,18 +26,11 @@ export default function PinGate(props) {
   const [message, setMessage] = createSignal(props.error || '')
   const [focusId, setFocusId] = createSignal('input')
   const [keyboardOpen, setKeyboardOpen] = createSignal(false)
-  // Whether a Silo profile's PIN is remembered on this device, or null where there's no such choice.
-  const [remember, setRemember] = createSignal(null)
   const titleFont = uiFont('bold')
   const UNLOCK = $L('Unlock')
   const FORGOT = $L('Forgot PIN?')
   const SWITCH = $L('Switch User')
-  const REMEMBER = $L('Remember PIN on this device')
   const bodyFont = uiFont()
-  const account = () => {
-    const s = getStore()
-    return { serverUrl: s.serverUrl, accessToken: getApiKey(), serverType: s.serverType, userId: s.userId }
-  }
   let busy = false
   // Back out of the TV's own keyboard leaves nothing focused, so the next key only brings focus back
   // to the field.
@@ -55,7 +46,6 @@ export default function PinGate(props) {
   const [fontsIn, setFontsIn] = createSignal(false)
   onMount(() => {
     textReady().then(() => setFontsIn(true))
-    signInPinRemembered(account()).then(setRemember)
   })
   // A theme's wider face wraps the lines at the card's 640px, and the buttons grow past 220 to fit
   // their labels. Switch User gets a row of its own, since three buttons don't fit across.
@@ -65,11 +55,7 @@ export default function PinGate(props) {
     const msg = message() ? 12 + wrapLines(message(), 24, 'regular', 640).length * 33 : 0
     const fieldY = 1 + 32 + 33 + 10 + sub + 20
     const top = fieldY + 102.2 + msg
-    const rememberY = top + 18
-    const rememberIn = Math.max(38.4, normalLine(25.2, bodyFont))
-    const rememberH = 2 + 28.8 + rememberIn
-    const rememberW = 2 + 43.2 + 38.4 + 12 + textWidth(REMEMBER, 25.2, 'regular')
-    const buttonsY = (remember() === null ? top : rememberY + rememberH) + 22
+    const buttonsY = top + 22
     const bh = 2 + 40.8 + normalLine(26.4, titleFont)
     const w = (label) => Math.max(220, textWidth(label, 26.4, 'bold') + 72 + 2)
     const unlockW = w(UNLOCK)
@@ -79,7 +65,7 @@ export default function PinGate(props) {
     const switchY = buttonsY + bh + 16
     const h = (keyboardOpen() ? top : switchY + bh) + 32 + 1
     return {
-      fieldY, msgY: fieldY + 102.2 + 12, rememberY, rememberH, rememberW, rememberIn, buttonsY, bh, unlockW, forgotW,
+      fieldY, msgY: fieldY + 102.2 + 12, buttonsY, bh, unlockW, forgotW,
       unlockX: x, forgotX: x + unlockW + 16, switchW, switchX: 33 + (640 - switchW) / 2, switchY, h,
     }
   })
@@ -100,8 +86,6 @@ export default function PinGate(props) {
     const refused = await submitPin(pin())
     setPin('')
     if (!refused) {
-      // Only the right PIN confirms the choice, which then keeps the proof it brought back or not.
-      if (remember() !== null) await rememberSignInPin(account(), remember())
       await afterPin(router)
       return
     }
@@ -203,18 +187,14 @@ export default function PinGate(props) {
         if (wake()) return true
         const id = focusId()
         if (id === 'switch') setFocusId(nearestButton(353))
-        else if (id === 'unlock' || id === 'forgot') setFocusId(remember() === null ? 'input' : 'remember')
+        else if (id === 'unlock' || id === 'forgot') setFocusId('input')
         else if (id !== 'input') setFocusId('input')
         return true
       }}
       onDown={() => {
         if (wake()) return true
         const id = focusId()
-        if (id === 'input' && remember() !== null) {
-          setFocusId('remember')
-          return true
-        }
-        if (id === 'input' || id === 'remember') setFocusId(nearestButton(id === 'input' ? 353 : 33 + lay().rememberW / 2))
+        if (id === 'input') setFocusId(nearestButton(353))
         else if (id === 'unlock' || id === 'forgot') setFocusId('switch')
         return true
       }}
@@ -231,7 +211,6 @@ export default function PinGate(props) {
       onEnter={() => {
         if (wake()) return true
         if (focusId() === 'input') openKeyboard()
-        else if (focusId() === 'remember') setRemember(!remember())
         else if (focusId() === 'unlock') unlock()
         else if (focusId() === 'switch') leave(false)
         else forgot()
@@ -308,35 +287,6 @@ export default function PinGate(props) {
           >
             {message() || ' '}
           </text>
-          <view x={33} y={lay().rememberY} alpha={remember() !== null && !keyboardOpen() ? 1 : 0} onPointerOver={over('remember')}>
-            <view
-              width={lay().rememberW}
-              height={lay().rememberH}
-              borderRadius={12}
-              color={theme().os(0.1)}
-              border={{ width: 1, color: hex(theme().os(0.3)) }}
-              alpha={focusId() === 'remember' ? 1 : 0}
-            />
-            <view
-              x={22.6}
-              y={15.4 + (lay().rememberIn - 38.4) / 2}
-              width={38.4}
-              height={38.4}
-              src={remember() ? 'icons/acc_checkBox.webp' : 'icons/acc_checkBoxBlank.webp'}
-              color={theme().os(0.86)}
-            />
-            <text
-              fontFamily={bodyFont}
-              fontSize={25.2}
-              lineHeight={1}
-              x={73}
-              y={15.4 + (lay().rememberIn - normalLine(25.2, bodyFont)) / 2 + normalShift(25.2, bodyFont)}
-              color={theme().os(0.86)}
-              letterSpacing={spacingFor(bodyFont)}
-            >
-              {REMEMBER}
-            </text>
-          </view>
           <view y={lay().buttonsY} alpha={keyboardOpen() ? 0 : 1}>
             {button('unlock', UNLOCK, () => lay().unlockX, () => lay().unlockW, moonfin() ? '#2b6ae5e6' : theme().accentA(0.7))}
             {button('forgot', FORGOT, () => lay().forgotX, () => lay().forgotW, theme().os(0.08))}

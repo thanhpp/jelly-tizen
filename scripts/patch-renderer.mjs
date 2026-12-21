@@ -1611,7 +1611,7 @@ patch(
 `
 )
 
-// Silo's DiceBear profile avatars are SVGs without an .svg extension:
+// DiceBear profile avatars are SVGs without an .svg extension:
 // https://api.dicebear.com/9.x/<style>/svg?seed=...
 patch(
   core + 'lib/textureSvg.js',

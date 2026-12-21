@@ -6,7 +6,6 @@
 // - webOS Developer Mode renewed once per launch, or later if someone turns Keep Developer Mode on.
 import { createEffect, createSignal, untrack } from 'solid-js'
 import { cleanupVideoElement, initVideo, setupVisibilityHandler } from '../../services/video.js'
-import { renewDevMode } from '../../utils/appLifecycle.js'
 import { isTizen } from '../../platform.js'
 import { router } from '../../app/router.js'
 import * as settings from '../settings.js'
@@ -44,11 +43,4 @@ export const startLifecycle = (ready) => {
   initVideo()
     .then(() => setupVisibilityHandler(() => videos().forEach((v) => v.paused || v.pause())))
     .catch(() => {})
-
-  let renewed = false
-  createEffect(() => {
-    if (renewed || settings.get('keepDevModeAlive') === false) return
-    renewed = true
-    renewDevMode()
-  })
 }

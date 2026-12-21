@@ -15,7 +15,7 @@ import { isLiveTvLibrary, librariesForNav } from '../utils/liveTvLibrary.js'
 import { isGameLibrary, refreshGameLibraries, resolveGameLibraryId } from '../utils/gameLibrary.js'
 import { gameHeadline } from '../utils/gameArt.js'
 import * as gamesApi from '../services/gamesApi.js'
-import { findServerSection, isActiveServerRow, isPickedRow, isPickedRowShown, isSameServer, isSeerrSliderRow, otherSavedServerKeys } from '../utils/pickedRows.js'
+import { isPickedRow, isPickedRowShown, isSeerrSliderRow } from '../utils/pickedRows.js'
 import { apiSortBy, getGenresIncludeTypes, isPlaylistOrder, resolveSortOrder } from '../utils/homeRowSorting.js'
 import { collapseLatestTvItems, latestMediaFetchLimitForCollection, normalizeLatestMediaItems, withSeriesUserData } from '../utils/latestMediaRowNormalizer.js'
 import { genericCollectionLabel, latestAddedDate, mergeRecentRows } from '../utils/mergeRecentRows.js'
@@ -39,9 +39,6 @@ import { withoutBlockedOrUnrated } from '../utils/parentalFilter.js'
 import { checkSeerr } from './seerr.js'
 import * as settings from './settings.js'
 import { getStore } from './store.js'
-import { readLibrariesFromAllServers } from '../services/connectionPool.js'
-import { mergeLibrariesByType, mergesLibraries } from '../utils/mergedCopies.js'
-import { unifiedMode } from '../ui/components/library/multiServer.js'
 import { FULL_ROW_READ, ROW_MAX_ITEMS, ROW_PAGE_SIZE, moreAfter, nextHeadLength, extendRow, readFoldedHead } from '../utils/rowPaging.js'
 import { fetchWatchingNow } from '../services/mdblistApi.js'
 import { shuffled } from '../utils/shuffled.js'
@@ -197,7 +194,7 @@ const mergeContinue = (resume, nextUp, recentlyPlayed = []) => {
     .map((x) => x.it)
 }
 
-// A game library's row comes from Moonbase, since the server can't see the games. A server without the route leaves the row out.
+// A game library's row comes from the plugin, since the server can't see the games. A server without the route leaves the row out.
 const gameRow = async (lib, released, key, title) => {
   const libraryId = resolveGameLibraryId(lib)
   const games = await gamesApi.getRecentGames(libraryId, released).catch(() => [])
@@ -480,7 +477,7 @@ const LOADERS = {
   activerecordings: async () => [row('activerecordings', $L('Recordings'), itemsOf(await api.getLiveTvRecordings()), 'landscape')],
   onnow: async () => [row('onnow', $L('On Now'), itemsOf(await api.getLiveTvAiringPrograms(ROW_LIMIT)), 'landscape')],
   // Studio art is a wide logo that Modern's portrait cards would crop, so the row stays Classic in
-  // either style. A studio borrows Moonbase's TMDB logo when its name matches exactly.
+  // either style. A studio borrows the plugin's TMDB logo when its name matches exactly.
   studios: async (ctx) => {
     const sortBy = studioRowSortBy(ctx.s.studiosRowSortBy)
     const logos = ctx.s.useMoonfinPlugin && api.getStudioLogos ? api.getStudioLogos().catch(() => null) : null
@@ -644,13 +641,10 @@ const loadSlider = async (ctx, section) => {
   return [pageable(row(section.id, slider.title, got.items, 'poster', { isSeerrRow: true }), got.result, ROW_LIMIT, got.readHead)]
 }
 
-// A collection, genre, playlist or Silo section picked as a row of its own (the Moonbase plugin sections).
+// A collection, genre or playlist picked as a row of its own (the plugin sections).
 const readPicked = async (ctx, section, limit) => {
   const s = ctx.s
   const query = { Limit: limit, Fields: HOME_ROW_ITEM_FIELDS }
-  if (section.source === 'server') {
-    return (api.getServerHomeSectionItems ? await api.getServerHomeSectionItems(section.itemId, limit) : null) || { Items: [] }
-  }
   if (section.source === 'collections') {
     const sortBy = apiSortBy(s.collectionsRowSortBy || 'SortName')
     return {
@@ -675,24 +669,10 @@ const readPicked = async (ctx, section, limit) => {
   return readFoldedHead(async (size) => itemsOf(await readPlaylist(size)), collapseLatestTvItems, limit)
 }
 
-// A Silo row's title in the app's language, from Silo's list of rows (kept for a while, so it's read
-// once for the row and its cards). The name stored with the pick stays when the list can't be read
-// or no longer has the row.
-const serverRowTitle = async (section) => {
-  try {
-    const found = api.getServerHomeSections ? findServerSection(await api.getServerHomeSections(), section) : null
-    return (found && found.label) || section.name
-  } catch (e) {
-    return section.name
-  }
-}
-
 const loadPicked = async (ctx, section) => {
   const readHead = (limit) => readPicked(ctx, section, limit)
-  const [first, title] = await Promise.all([
-    readHead(PICKED_ROW_LIMIT),
-    section.source === 'server' ? serverRowTitle(section) : section.name,
-  ])
+  const first = await readHead(PICKED_ROW_LIMIT)
+  const title = section.name
   // What the row's See All card opens.
   const collection = section.source === 'collections' ? { Id: section.itemId, Name: section.name, Type: 'BoxSet' } : undefined
   return [pageable(row(section.id, title, itemsOf(first), 'poster', { isPluginRow: true, collection }), first, PICKED_ROW_LIMIT, readHead)]
@@ -700,8 +680,6 @@ const loadPicked = async (ctx, section) => {
 
 // The sections [s] puts on Home in the user's order, and which of them are the calendars.
 export const homeSections = (s) => {
-  const serverUrl = getServerUrl()
-  const others = otherSavedServerKeys(serverUrl, getStore().servers)
   // A layout from a client that predates the seasonal or Watching Now row lacks it, so its own
   // toggle decides how it comes back.
   const added = { seasonal: s.seasonalRowEnabled === true, mdblist_watching_now: s.mdblistWatchingNowEnabled === true }
@@ -724,9 +702,9 @@ export const homeSections = (s) => {
     } else if (cfg.id.indexOf('sinceyouwatched') === 0) {
       if (parseInt(cfg.id.replace('sinceyouwatched', ''), 10) >= 1) sections.push(cfg)
     } else if (isPickedRow(cfg)) {
-      if (isPickedRowShown(cfg, s, serverUrl, getServerType(), others) && (!cfg.serverUrl || isActiveServerRow(cfg.serverUrl, serverUrl, others))) sections.push(cfg)
+      if (isPickedRowShown(cfg, s)) sections.push(cfg)
     } else if (isSeerrSliderRow(cfg)) {
-      if (isActiveServerRow(cfg.serverUrl, serverUrl, others)) sections.push(cfg)
+      sections.push(cfg)
     } else if (isRowEnabledBySetting(cfg.id, s) && (LOADERS[cfg.id] || FAVORITES[cfg.id] || SEERR_SECTION_TO_CONFIG[cfg.id] || cfg.id === 'mdblist_watching_now' || charts.some((c) => c.id === cfg.id))) {
       sections.push(cfg)
     }
@@ -880,8 +858,6 @@ export const readHomeSection = async (section, ctx) => {
 export const loadHomeSection = async (section, ctx) => (await readHomeSection(section, ctx)) || []
 
 // How long to wait before each new read of the libraries while a server hasn't answered.
-const LIBRARY_RETRY_DELAYS_MS = [3000, 8000, 20000, 45000]
-let libraryRetry = null
 
 // The rows Home last loaded, by section, and the settings each was read with, for Settings' live
 // preview. A reload keeps a section's rows until Home has them again, and another user starts over.
@@ -906,37 +882,14 @@ export const onHomeRowsShown = (fn) => {
 }
 
 // The signed-in server's own libraries from the last read, which Home plans its rows from.
-// shortcut: Home doesn't read the other servers' rows yet, add them with multi-server Home.
 let ownLibraries = null
 export const serverLibraries = () => ownLibraries
 
 const librariesKey = () => `libraries|${getServerUrl()}|${getServerType()}|${getUserId()}|${getApiKey()}`
 export const readLibrariesAhead = () => readAhead(librariesKey(), () => api.getLibraries())
 
-// The nav's libraries. With Multi-Server Libraries on and more than one server signed in, every
-// server's libraries come with the server's name after each, or behind one Movies and one TV Shows
-// library with Merge Libraries by Type. A server that hasn't answered is read again a little later.
-export const loadLibraries = async (attempt = 0) => {
-  clearTimeout(libraryRetry)
-  if (!(await unifiedMode())) {
-    ownLibraries = itemsOf(await takeAhead(librariesKey(), () => api.getLibraries()))
-    return ownLibraries
-  }
-  const { libraries, complete } = await readLibrariesFromAllServers()
-  // The same server can be saved twice, so its libraries are taken once.
-  const own = {}
-  ownLibraries = libraries.filter((lib) => isSameServer(lib._serverUrl, getServerUrl()) && !own[lib.Id] && (own[lib.Id] = true))
-  if (!complete && attempt < LIBRARY_RETRY_DELAYS_MS.length) {
-    libraryRetry = setTimeout(() => {
-      loadLibraries(attempt + 1)
-        .then((libs) => {
-          const store = getStore()
-          if (store) store.libraries = libs
-        })
-        .catch(() => {})
-    }, LIBRARY_RETRY_DELAYS_MS[attempt])
-  }
-  const libs = mergesLibraries(settings.all(), true) ? mergeLibrariesByType(libraries) : libraries
-  // A merged library stands for every server, so it keeps its plain name.
-  return libs.map((lib) => (lib._mergedType ? lib : { ...lib, Name: `${lib.Name} (${lib._serverName})` }))
+// The nav's libraries.
+export const loadLibraries = async () => {
+  ownLibraries = itemsOf(await takeAhead(librariesKey(), () => api.getLibraries()))
+  return ownLibraries
 }

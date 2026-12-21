@@ -4,12 +4,11 @@
 import { api, getApiKey, getServerType, getServerUrl } from '../../../services/jellyfinApi.js'
 import {
   attachTrailerStream, extractYouTubeId, extractYouTubeIdFromUrl, fetchSponsorSegments, fetchVideoStream, isManifestUrl, nativeManifestSkipped,
-  needsHlsJs, noteNativeManifest, searchedTrailers, searchesForTrailer, watchManifestPlayback,
+  needsHlsJs, noteNativeManifest, watchManifestPlayback,
 } from '../../../services/youtubeTrailer.js'
 import serverLogger from '../../../services/serverLogger.js'
 import * as settings from '../../../state/settings.js'
 import { followCaptions, getTrailerStartTime, loadCaptions, skipSegments } from './trailerExtras.js'
-import { isPlexServer, withPlexToken } from '../../../utils/plexUrls.js'
 import { getSharedVideoElement } from '../../../services/video.js'
 
 const itemsOf = (res) => (Array.isArray(res) ? res : (res && res.Items) || [])
@@ -22,10 +21,6 @@ const localTrailerUrl = async (item) => {
   const server = getServerUrl()
   const token = getApiKey()
   if (!server) return null
-  if (isPlexServer(server)) {
-    const part = trailer.MediaSources && trailer.MediaSources[0] && trailer.MediaSources[0].DirectStreamUrl
-    return part ? withPlexToken(`${server}${part}`, token) : null
-  }
   return `${server}/Videos/${encodeURIComponent(trailer.Id)}/stream?Static=true${token ? `&ApiKey=${token}` : ''}`
 }
 
@@ -33,7 +28,6 @@ const localTrailerUrl = async (item) => {
 const remoteTrailers = async (item) => {
   const initial = Array.isArray(item.RemoteTrailers) ? item.RemoteTrailers : []
   if (initial.length || item._external || !item.Id) return initial
-  if (searchesForTrailer(item, getServerType())) return searchedTrailers(item).catch(() => [])
   const detailed = await api.getItem(item.Id).catch(() => null)
   return detailed && Array.isArray(detailed.RemoteTrailers) ? detailed.RemoteTrailers : []
 }

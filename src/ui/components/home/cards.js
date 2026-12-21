@@ -3,7 +3,6 @@
 import $L from '../../../services/i18n.js'
 import { getImageUrl, toAbsoluteImageUrl } from '../../../utils/helpers.js'
 import { showsProgressBar, showsWatchedCheck } from '../../../utils/playedState.js'
-import { serverCountOf } from '../../../utils/mergedCopies.js'
 import { isUnownedSeerrTitle, seerrThumbUrl, seerrWideArtUrl } from '../../../utils/tmdbThumb.js'
 import { getServerUrl } from '../../../services/jellyfinApi.js'
 import { areAnimeMarkersEnabled } from '../../../services/animeMarkersApi.js'
@@ -100,28 +99,24 @@ const bannerOf = (status, modern) => {
   }
 }
 
-// The top right corner: a server's or source's name, the Seerr marker, the
+// The top right corner: the Seerr marker, the
 // Seerr banner along the top, and where the poster labels start. A banner pushes the corner badges
 // and the favorite down to 43px on a Modern card and 28px on the others.
 const corner = (it, s, showServerBadge, ind, { modern = false, season = null } = {}) => {
-  const name = !!((showServerBadge || it._external) && it._serverName && serverCountOf(it) < 2 && !it._mergedType)
   const seerrStyle = seerrBadgeStyle(s)
   const titleStatus = isUnownedSeerrTitle(it) && !it._external && it.mediaInfo ? it.mediaInfo.status : null
   // Only a Classic card shows a season's status.
   const bannerStatus = seerrStyle !== 'banner' ? null : BANNER_FILLS[titleStatus] ? titleStatus : !modern && BANNER_FILLS[season] ? season : null
   const top = bannerStatus ? (modern ? 43 : 28) : 8
-  const below = it._external ? 26 : 36
-  const moved = name && (ind.played || !!ind.count)
   return {
-    serverName: name ? it._serverName : '',
-    source: name && !!it._external,
+    serverName: '',
+    source: false,
     topY: top,
-    // The watched check, the count and the Seerr marker move below a name in that corner.
-    cornerY: name ? top + below : top,
+    cornerY: top,
     seerrMissing: !!(it._seerr && it._seerrMissing),
     seerrDot: seerrStyle === 'badge' && it._seerr && !it._seerrMissing ? SEERR_DOTS[it.mediaInfo && it.mediaInfo.status] || '' : '',
     labelsTop: ind.fav ? 40 : 8,
-    labelsTopRight: (moved ? 8 + below + 32 : ind.played || name ? 40 : 8) + (bannerStatus ? (modern ? 35 : 20) : 0),
+    labelsTopRight: (ind.played ? 40 : 8) + (bannerStatus ? (modern ? 35 : 20) : 0),
     labelsBottom: ind.progress > 0 ? 26 : 8,
     ...bannerOf(bannerStatus, modern),
   }

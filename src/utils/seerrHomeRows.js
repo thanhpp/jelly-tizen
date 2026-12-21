@@ -63,9 +63,7 @@ export const filterSeerrItems = (items = [], keepAvailable = false) =>
 		return (keepAvailable || (status !== 4 && status !== 5 && status !== 6)) && !isNsfw(item);
 	});
 
-// Silo isn't Seerr, and its issues show only while they're on.
-const onSilo = () => getServerType() === 'silo';
-const seerrBrowseTitle = () => (onSilo() ? $L('Browse') : $L('Seerr Browse'));
+const seerrBrowseTitle = () => $L('Seerr Browse');
 
 export const getSeerrHomeRowConfigs = () => [
 	{id: 'shortcuts', title: seerrBrowseTitle(), type: 'shortcut', cardType: 'landscape'},
@@ -169,7 +167,7 @@ const SEERR_SHORTCUTS = [
 	{key: 'issues', name: () => $L('Issues')}
 ];
 
-const seerrShortcuts = () => (onSilo() && !seerrApi.siloIssuesShown() ? SEERR_SHORTCUTS.filter((shortcut) => shortcut.key !== 'issues') : SEERR_SHORTCUTS);
+const seerrShortcuts = () => SEERR_SHORTCUTS;
 
 // A tile is a fraction of the screen, so it asks for a still cut to its own size.
 // The full size one is kept alongside, since focusing a tile is what paints the

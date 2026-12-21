@@ -100,8 +100,6 @@ export const getRequestStatusInfo = (req) => {
 };
 
 export const getIssueStatusInfo = (issue) => {
-	// Silo's admin can dismiss an issue, which closes it without a fix.
-	if (issue.dismissed) return {label: $L('Dismissed'), color: 'muted'};
 	return issue.status === ISSUE_STATUS.OPEN
 		? {label: $L('Open'), color: 'pending'}
 		: {label: $L('Resolved'), color: 'available'};
@@ -112,7 +110,7 @@ export const getIssueStatusInfo = (issue) => {
 // that ranks last here, and downloading outranks paused and queued since one
 // active download means the request is moving. Seerr can't tell a blocked import
 // from one still waiting, since the download client reports both as completed,
-// but the arr's own queue read through Moonbase can.
+// but the arr's own queue read through the plugin can.
 export const DOWNLOAD_STATE = {
 	WAITING_FOR_IMPORT: 'waitingForImport',
 	PAUSED: 'paused',

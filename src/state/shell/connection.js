@@ -80,11 +80,11 @@ const revalidateSession = async (force) => {
     settle('connected')
   } catch (e) {
     const status = e && (e.status || (e.response && e.response.status))
-    if (status === 401 || status === 403) {
+    if (status === 401) {
       console.warn('[AUTH] Session expired, requiring re-login')
       settle('connected')
       if (shellApp()) shellApp().sessionExpired()
-    } else settle('disconnected')
+    } else settle(status === 403 ? 'connected' : 'disconnected')
   }
 }
 

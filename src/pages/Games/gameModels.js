@@ -1,4 +1,4 @@
-// Moonbase games mapped into the card models Row and Grid draw, and the paths the game pages
+// the plugin games mapped into the card models Row and Grid draw, and the paths the game pages
 // live at. Game ids and system names can hold spaces and slashes, so they ride encoded.
 import $L from '../../services/i18n.js'
 import * as gamesApi from '../../services/gamesApi.js'

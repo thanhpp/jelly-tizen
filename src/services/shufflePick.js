@@ -56,10 +56,8 @@ export const queryFor = (a, skip, fields) => {
   if (!skip.library && isSet(a.library)) q.ParentId = a.library
   if (!skip.genre && isSet(a.genre)) q.Genres = a.genre
   if (!skip.seen && isSet(a.seen)) q.Filters = a.seen === 'rewatch' ? 'IsPlayed' : 'IsUnplayed'
-  // Plex's unwatched filter recounts a show's episodes as all unwatched, so whether a show was started
-  // is only told on the client, and the show question sends no played filter.
   // A random batch on a big server rarely holds a started show, so those come newest played first and
-  // get shuffled after the filter. Plex and Silo know DatePlayed and drop the field after it.
+  // get shuffled after the filter.
   if (!skip.progress && a.progress === 'started') {
     q.SortBy = 'DatePlayed,SeriesDatePlayed'
     q.SortOrder = 'Descending'
@@ -70,7 +68,7 @@ export const queryFor = (a, skip, fields) => {
 const hasClientFilter = (a, skip) => (!skip.time && isSet(a.time)) || (!skip.progress && isSet(a.progress))
 
 // The answers the server can't apply: a movie's length, and whether a show was started. `nextUp` holds the
-// ids of shows in the viewer's Next Up, which counts as started where a server gives no progress (Silo).
+// ids of shows in the viewer's Next Up, which counts as started where a server gives no progress.
 export const clientFits = (it, a, skip, nextUp) => {
   if (!skip.time && isSet(a.time) && it.Type === 'Movie') {
     const m = Number(it.RunTimeTicks || 0) / TICKS_PER_MINUTE
@@ -81,7 +79,7 @@ export const clientFits = (it, a, skip, nextUp) => {
   }
   if (!skip.progress && isSet(a.progress) && it.Type === 'Series') {
     const u = it.UserData || {}
-    // Jellyfin says how far into a show the viewer is. Emby and Plex only count the unplayed episodes.
+    // Jellyfin says how far into a show the viewer is. Emby only counts the unplayed episodes.
     const someSeen = u.PlayedPercentage > 0 || (u.UnplayedItemCount != null && it.RecursiveItemCount > u.UnplayedItemCount) ||
       Boolean(nextUp && nextUp[it.Id])
     const started = !u.Played && someSeen
@@ -97,8 +95,8 @@ export const nextRelax = (a, skip) => {
 
 // How many titles match, when that's known for sure. Without client filters the server's total is it, and
 // with them only a batch that held every title counts.
-export const exactCount = (a, skip, batch, matches, merged) => {
-  if (!hasClientFilter(a, skip) && !merged) return batch.total
+export const exactCount = (a, skip, batch, matches) => {
+  if (!hasClientFilter(a, skip)) return batch.total
   return batch.total <= batch.fetched ? matches : null
 }
 

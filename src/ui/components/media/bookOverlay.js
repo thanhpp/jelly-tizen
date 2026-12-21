@@ -17,7 +17,6 @@ import {
   readerTint,
 } from '../../../utils/readerSettings.js'
 import { getFromStorage, saveToStorage } from '../../../services/storage.js'
-import { getApiForItem } from '../../../services/connectionPool.js'
 import { api as activeApi, getServerType, getServerUrl, getApiKey } from '../../../services/jellyfinApi.js'
 import { theme } from '../../theme.js'
 import { pageProgress } from './bookProgress.js'
@@ -249,7 +248,7 @@ const openEpubIn = (item, root, close) => {
     if (!reportsProgress || at.percentage == null) return
     const ticks = epubTicks(at.percentage)
     if (ticks === reportedTicks) return
-    const api = getApiForItem(item) || activeApi
+    const api = activeApi
     // The ticks kept with the place are the last the server took, which is how the next open
     // knows the server position is this one.
     api

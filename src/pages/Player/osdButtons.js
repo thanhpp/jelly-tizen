@@ -20,7 +20,7 @@ const zoomLabel = (zoomMode) => {
 
 // f: isPaused, isLive, liveRewind, atLive, hasNextTrack, nextEpisode, audioCount, subtitleCount, chapterCount,
 // canDownload, subtitleOn, hasCast, selectedQuality, zoomMode, sleepOn, canBrowseEpisodes, canQueue, isFavorite,
-// canFavorite, inParty, recordable, recordMark.
+// canFavorite, recordable, recordMark.
 export const osdButtons = (f, s) => {
   const top = []
   if (!f.isLive) {
@@ -88,13 +88,7 @@ export const osdButtons = (f, s) => {
       { order, hidden }
     )
   } else {
-    const party = f.inParty
-      ? [
-          { id: 'partyChat', icon: 'osd_Chat', label: $L('Chat'), action: 'partyChat' },
-          { id: 'party', icon: 'osd_Cast', label: $L('Your watch party'), action: 'party' },
-        ]
-      : []
-    bottom = party.concat(arrange(
+    bottom = arrange(
       [
         ...(f.canFavorite
           ? [{
@@ -117,7 +111,7 @@ export const osdButtons = (f, s) => {
         info,
       ],
       { order, hidden, catalogue: OSD_BUTTONS }
-    ))
+    )
   }
   return { top, bottom }
 }

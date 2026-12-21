@@ -15,18 +15,12 @@ import {notificationChoicesKept} from '../../services/notificationPrefs.js';
 import {browseRefresh} from '../../state/browseCache.js';
 import {kidsGrownUpNames, kidsGrownUpTitles} from '../../utils/kidsMode.js';
 
-// Merging changes which libraries exist, so every screen listing them reloads them.
-const toggleMergeLibraries = (settings, setSetting) => {
-	setSetting('mergeLibrariesByType', !settings.mergeLibrariesByType);
-	browseRefresh({libraries: true});
-};
 
 import {
 	getAccentColorOptions,
 	getAgeRatingOptions,
 	getAudioLanguageOptions,
 	getAutoAdvanceIntervalOptions,
-	getAutoLoginOptions,
 	getBitrateOptions,
 	getBlurOptions,
 	getContentTypeOptions,
@@ -63,7 +57,6 @@ import {
 	topNavbarStyleHint,
 	getSidebarStyleOptions,
 	sidebarStyleHint,
-	getWatchPartyServiceOptions,
 	getNewReleaseDaysOptions,
 	getNewMovieDaysOptions,
 	getNewReleaseKindOptions,
@@ -95,7 +88,6 @@ import {
 	getSeasonalDensityOptions,
 	getSeasonalThemeOptions,
 	getSeekStepOptions,
-	getServerSortOptions,
 	getSkipLengthOptions,
 	getSleepAfterIdleOptions,
 	getSortOrderOptions,
@@ -262,25 +254,8 @@ const whenScreensaverComponent = (ctx) => ctx.settings.screensaverEnabled && ctx
 const whenScreensaverStatic = (ctx) => whenScreensaverComponent(ctx) && ctx.settings.screensaverMovement === 'staticCorner';
 const whenLoadingAnimation = (ctx) => ctx.settings.loadingAnimationImage !== 'none';
 const whenTrickplay = (ctx) => isTrickplayOn(ctx.settings);
-// A Fire TV plays through a browser video element and an Xbox has a passthrough switch
-// of its own, so neither uses these rows
-const inBrowserElement = (ctx) => ctx.isVega || ctx.isXbox;
-const whenPassthrough = (ctx) => ctx.settings.audioPassthroughMode === 'manual' && !inBrowserElement(ctx);
-// Only the Xbox console player can hand the console a file's sound as it is
-const whenXboxPassthrough = (ctx) => ctx.isXbox && ctx.settings.xboxNativePlayer !== false;
-const xboxPassesThrough = (ctx) => whenXboxPassthrough(ctx) && !!ctx.settings.xboxPassthrough;
-// The platforms where the app can be told to accept a certificate the device refuses
-const whenCertificateChoice = (ctx) => ctx.isWebOS || ctx.isVega || ctx.isXbox;
-// Samsung sets decode AC3 and E-AC3 themselves, so these two toggles only do anything on webOS
-const whenWebOSPassthrough = (ctx) => whenPassthrough(ctx) && ctx.isWebOS;
-const whenWatchParties = (ctx) => ctx.settings.syncplayEnabled !== false;
-// Plex has one backdrop per item, so a details page there has none to move through.
-const whenBackdropCycling = (ctx) => ctx.settings.detailsBackdropEnabled !== false && ctx.serverType !== 'plex';
-// The drift correction rows are for SyncPlay groups and Moonbase's rooms. Silo's own rooms correct drift themselves.
-const whenDriftCorrection = (ctx) => whenWatchParties(ctx) && ctx.serverType !== 'silo';
-const whenSyncCorrection = (ctx) => whenDriftCorrection(ctx) && ctx.settings.syncPlayAdvancedCorrectionEnabled !== false;
-// Chat, alerts and the choice of what Start makes come with Moonbase's parties.
-const whenMoonbaseParties = (ctx) => whenWatchParties(ctx) && ctx.watchParties?.moonbase === true;
+const whenPassthrough = (ctx) => ctx.settings.audioPassthroughMode === 'manual';
+const whenBackdropCycling = (ctx) => ctx.settings.detailsBackdropEnabled !== false;
 // TrueHD only reaches a receiver while something may bitstream, in auto and manual mode alike
 const whenTruehdOptIn = (ctx) => ctx.settings.audioPassthroughMode !== 'disabled' && !ctx.settings.downmixToStereo;
 const whenSubtitlesOn = (ctx) => ctx.settings.subtitleMode !== 'none';
@@ -315,7 +290,7 @@ export const SETTINGS_SCHEMA = [
 				description: () => $L('Sign-in, PIN code, Kids Mode, parental controls, and settings sync'),
 				rows: [
 					{kind: KIND.SECTION, id: 'signIn', label: () => $L('Sign-in')},
-					{kind: KIND.OPTION, key: 'autoLoginBehavior', label: () => $L('Auto Login'), options: getAutoLoginOptions, fallback: () => $L('Last User'), icon: 'person'},
+					{kind: KIND.TOGGLE, key: 'autoLogin', label: () => $L('Auto Login'), desc: () => $L('Sign in with the saved session when the app starts'), icon: 'person'},
 					{kind: KIND.TOGGLE, key: 'alwaysAuthenticate', label: () => $L('Always Authenticate'), desc: () => $L('Require password even with stored token'), icon: 'lock'},
 					{kind: KIND.NAV, id: 'pinCodeSettings', label: () => $L('PIN Code'), desc: () => $L('Require a PIN to access your account'), icon: 'pin', action: (ctx) => ctx.actions.openScreen('account', 'pinCode', 'setting-pinCodeSettings')},
 					{kind: KIND.SECTION, id: 'family', label: () => $L('Family')},
@@ -337,32 +312,8 @@ export const SETTINGS_SCHEMA = [
 						icon: 'family_restroom',
 						action: (ctx) => ctx.actions.openParentalControls()
 					},
-					{kind: KIND.SECTION, id: 'servers', label: () => $L('Servers')},
-					{kind: KIND.OPTION, key: 'serverSortBy', label: () => $L('Sort Servers By'), options: getServerSortOptions, fallback: () => $L('Server name'), icon: 'swap_horiz'},
-					{
-						kind: KIND.TOGGLE,
-						key: 'allowInsecureCerts',
-						label: () => $L('Allow Self-Signed Certificates'),
-						desc: (ctx) => (ctx.isXbox
-							? $L('If your Xbox rejects a server\'s security certificate, accept it anyway. Use only for servers you trust.')
-							: ctx.isVega
-								? $L('If your Fire TV rejects a server\'s security certificate, accept it anyway. Use only for servers you trust.')
-								: $L('If your TV rejects a server\'s security certificate, fetch through the proxy without verifying it. Use only for servers you trust.')),
-						icon: 'gpp_maybe',
-						when: whenCertificateChoice
-					},
-					{kind: KIND.SECTION, id: 'developerMode', label: () => $L('Developer Mode'), when: (ctx) => ctx.isWebOS},
-					{
-						kind: KIND.TOGGLE,
-						key: 'keepDevModeAlive',
-						label: () => $L('Keep Developer Mode Active'),
-						desc: () => $L('Renew the TV\'s Developer Mode session each time Moonfin opens, so webOS doesn\'t uninstall the app when the session runs out'),
-						icon: 'code',
-						keywords: () => ['developer', 'dev mode', 'session', 'extend', 'renew', 'expire'],
-						when: (ctx) => ctx.isWebOS
-					},
 					{kind: KIND.SECTION, id: 'sync', label: () => ''},
-					{kind: KIND.NAV, id: 'settingsSync', label: () => $L('Settings Sync'), desc: () => $L('Moonbase plugin sync and customization profiles'), icon: 'sync', action: (ctx) => ctx.actions.openScreen('account', 'settingsSync', 'setting-settingsSync')}
+					{kind: KIND.NAV, id: 'settingsSync', label: () => $L('Settings Sync'), desc: () => $L('Server plugin sync and customization profiles'), icon: 'sync', action: (ctx) => ctx.actions.openScreen('account', 'settingsSync', 'setting-settingsSync')}
 				]
 			},
 			{
@@ -411,18 +362,16 @@ export const SETTINGS_SCHEMA = [
 				menu: false,
 				label: () => $L('Settings Sync'),
 				rows: [
-					// Plex can't run plugins, so Moonbase for Plex is a companion service with an address of its own.
-					{kind: KIND.CUSTOM, id: 'moonbaseAddress', render: 'moonbaseAddress', when: (ctx) => ctx.serverType === 'plex'},
 					// The status card, the profile picker and the sync actions draw as one block.
 					// It keeps the plugin switch's key, so a search for the switch lands on the
 					// card that flips it.
 					{
 						kind: KIND.CUSTOM,
 						key: 'useMoonfinPlugin',
-						render: 'moonbasePlugin',
+						render: 'serverPlugin',
 						search: true,
 						icon: 'extension',
-						label: () => $L('Moonbase'),
+						label: () => $L('Server Plugin'),
 						desc: (ctx) => $L('Connect for ratings, sync, and {seerrLabel} proxy').replace('{seerrLabel}', ctx.seerrLabel),
 						keywords: () => [$L('Profile')]
 					}
@@ -543,7 +492,6 @@ export const SETTINGS_SCHEMA = [
 					{kind: KIND.TOGGLE, key: 'showLiveTvButton', label: () => $L('Show Live TV Button'), desc: () => $L('Show the Live TV button in the navigation bar when the server has a Live TV library'), icon: 'live_tv', when: (ctx) => ctx.hasLiveTv},
 					{kind: KIND.TOGGLE, key: 'showLibrariesInToolbar', label: () => $L('Show Libraries in Toolbar'), desc: () => $L('Show the libraries button in the navigation bar'), icon: 'video_library'},
 					{kind: KIND.TOGGLE, key: 'showLibrariesIndividually', label: () => $L('Show Libraries Individually'), desc: () => $L('Show each library as its own button in the navigation bar instead of in the Libraries menu'), icon: 'video_library', when: (ctx) => ctx.settings.showLibrariesInToolbar !== false},
-					{kind: KIND.TOGGLE, key: 'showSyncPlayButton', label: () => $L('Watch Parties Button'), desc: () => $L('Show the Watch Parties button on the navigation bar'), icon: 'groups', when: (ctx) => ctx.settings.syncplayEnabled !== false},
 					{kind: KIND.TOGGLE, key: 'showSeerrButton', label: (ctx) => $L('Show {seerrLabel} Button').replace('{seerrLabel}', ctx.seerrLabel), desc: () => $L('Show the Seerr button in the navigation bar'), when: (ctx) => whenSeerr(ctx) || ctx.seerr.issuesOnly, icon: 'seerr'},
 					{kind: KIND.TOGGLE, key: 'showCalendarButton', label: () => $L('Show Calendar Button'), desc: () => $L('Show the calendar of upcoming episodes and movies in the navigation bar'), when: whenCalendar, icon: 'calendar_month_rounded'},
 					{kind: KIND.TOGGLE, key: 'showServerMessagesButton', label: () => $L('Show Messages Button'), desc: () => $L('Adds a button to the menu for messages sent by your server admin'), icon: 'info_outline_rounded'},
@@ -773,8 +721,6 @@ export const SETTINGS_SCHEMA = [
 					{kind: KIND.SECTION, id: 'librariesGeneral', label: () => $L('General')},
 					{kind: KIND.NAV, id: 'hideLibraries', label: () => $L('Library Visibility'), desc: () => $L('Toggle home page visibility per library'), icon: 'visibility', action: (ctx) => ctx.actions.openLibraries()},
 					{kind: KIND.NAV, id: 'libraryOrder', label: () => $L('Library Order'), desc: () => $L('Choose the order of your libraries'), icon: 'swap_vert', keywords: () => ['reorder libraries', 'sort libraries', 'my media', 'navbar'], action: (ctx) => ctx.actions.openLibraryOrder()},
-					{kind: KIND.TOGGLE, key: 'unifiedLibraryMode', label: () => $L('Multi-Server Libraries'), desc: () => $L('Show libraries from all connected servers'), icon: 'dns'},
-					{kind: KIND.TOGGLE, key: 'mergeLibrariesByType', label: () => $L('Merge Libraries by Type'), desc: () => $L('Show every server\'s movie libraries as one Movies library and their show libraries as one TV Shows library, with a title several servers hold listed once'), icon: 'merge_type', keywords: () => ['multi server', 'all movies', 'all series', 'tv shows', 'unified', 'duplicates'], when: (ctx) => Boolean(ctx.settings.unifiedLibraryMode), onToggle: (ctx) => toggleMergeLibraries(ctx.settings, ctx.actions.setSetting)},
 					{kind: KIND.TOGGLE, key: 'showBookDiscoverTab', label: () => $L('Show Book Library Discovery'), desc: () => $L('Browse titles from Open Library and LibriVox in your book and audiobook libraries'), icon: 'explore'},
 					{kind: KIND.TOGGLE, key: 'bookFoldersAsSeries', label: () => $L('Treat Book Folders as Series'), desc: () => $L('Treat folders containing books as series instead of relying on the individual books\' metadata'), icon: 'auto_stories_outlined'},
 					{kind: KIND.SECTION, id: 'libraryView', label: () => $L('Library View')},
@@ -951,7 +897,7 @@ export const SETTINGS_SCHEMA = [
 					{kind: KIND.OPTION, key: 'screensaverTimeout', label: () => $L('Timeout'), options: getScreensaverTimeoutOptions, fallback: (ctx) => $L('{minutes} min').replace('{minutes}', ctx.settings.screensaverTimeout / 60), icon: 'timer', when: whenScreensaver},
 					{kind: KIND.OPTION, key: 'screensaverDimmingLevel', label: () => $L('Dimming Level'), options: getScreensaverDimmingOptions, fallback: (ctx) => `${ctx.settings.screensaverDimmingLevel}%`, icon: 'brightness_6', when: whenScreensaver},
 					{kind: KIND.TOGGLE, key: 'screensaverDuringAudio', label: () => $L('Show During Music and Audiobooks'), desc: () => $L("Let the screensaver start while audio plays, so cover art doesn't sit on screen for hours."), icon: 'music_note', when: whenScreensaver},
-					{kind: KIND.OPTION, key: 'sleepAfterIdle', label: () => $L('Let TV Sleep After'), desc: () => $L("Close Moonfin after this long without a button press so your TV's own screensaver and sleep timer can take over. Anything paused is stopped first, so it keeps its resume point."), options: getSleepAfterIdleOptions, fallback: () => $L('Off'), icon: 'bedtime', when: (ctx) => !inBrowserElement(ctx)},
+					{kind: KIND.OPTION, key: 'sleepAfterIdle', label: () => $L('Let TV Sleep After'), desc: () => $L("Close Moonfin after this long without a button press so your TV's own screensaver and sleep timer can take over. Anything paused is stopped first, so it keeps its resume point."), options: getSleepAfterIdleOptions, fallback: () => $L('Off'), icon: 'bedtime'},
 					{kind: KIND.SECTION, id: 'screensaverVisual', label: () => $L('Visual Components'), when: whenScreensaver},
 					{kind: KIND.OPTION, key: 'screensaverBackdrop', label: () => $L('Backdrop'), options: getScreensaverBackdropOptions, fallback: () => $L('Library Art'), icon: 'auto_awesome', when: whenScreensaver},
 					{kind: KIND.OPTION, key: 'screensaverComponent', label: () => $L('Additional Component'), options: getScreensaverComponentOptions, fallback: () => $L('Moonfin Logo'), icon: 'widgets_outlined', when: whenScreensaver},
@@ -1074,8 +1020,6 @@ export const SETTINGS_SCHEMA = [
 					{kind: KIND.SECTION, id: 'decodingRendering', label: () => $L('Decoding & Rendering')},
 					{kind: KIND.TOGGLE, key: 'preferTranscode', label: () => $L('Prefer Transcoding'), desc: () => $L('Request transcoded streams when available'), icon: 'transform'},
 					{kind: KIND.TOGGLE, key: 'forceDirectPlay', label: () => $L('Force Direct Play'), desc: () => $L('Skip codec checks and always attempt DirectPlay (debug)'), icon: 'play_arrow'},
-					{kind: KIND.TOGGLE, key: 'xboxNativePlayer', label: () => $L('Console Video Player'), desc: () => $L("Play video through the console's own player for HEVC, 4K and HDR. Turn off to use the built-in web player. Takes effect on the next playback"), icon: 'play_circle', when: (ctx) => ctx.isXbox},
-					{kind: KIND.TOGGLE, key: 'xboxDolbyVision', label: () => $L('Dolby Vision'), desc: () => $L('Sends Dolby Vision to a TV that supports it. Turn off to play Dolby Vision as HDR10.'), icon: 'hdr_on', when: (ctx) => ctx.isXbox && ctx.settings.xboxNativePlayer !== false && !!ctx.consoleDolbyVision, onToggle: (ctx) => ctx.actions.toggleXboxDolbyVision()},
 					{kind: KIND.SLIDER, key: 'videoStartDelay', label: () => $L('Video Start Delay'), min: 0, max: 5, step: 0.5, format: (v) => (v === 0 ? $L('Off') : `${Number(v).toFixed(1)}s`), icon: 'schedule'}
 				]
 			},
@@ -1092,18 +1036,14 @@ export const SETTINGS_SCHEMA = [
 					{kind: KIND.TOGGLE, key: 'preferDefaultAudioTrack', label: () => $L('Prefer Default Audio Track'), desc: () => $L('Pick the track the file marks as default before matching languages'), icon: 'audiotrack'},
 					{kind: KIND.TOGGLE, key: 'preferAudioDescription', label: () => $L('Prefer Audio Description Tracks'), desc: () => $L('Prefer audio description tracks over normal tracks.'), icon: 'hearing'},
 					{kind: KIND.SECTION, id: 'audioOutput', label: () => $L('Audio Output')},
-					{kind: KIND.TEXT, id: 'xboxAudioOutput', text: () => $L("Unless Passthrough is on, Moonfin decodes all sound on the console and sends it on as PCM, so TrueHD, DTS-HD and Atmos do not reach a receiver as they are. What the receiver shows follows the console's own audio settings."), when: (ctx) => ctx.isXbox && !xboxPassesThrough(ctx)},
-					{kind: KIND.TOGGLE, key: 'xboxPassthrough', label: () => $L('Passthrough (Experimental)'), desc: () => $L("Send TrueHD, DTS and Dolby Digital tracks to your receiver as they are. Needs Allow passthrough on in the console's audio settings. Takes effect on the next playback"), icon: 'surround_sound', when: whenXboxPassthrough, keywords: () => ['silent', 'silence', 'no sound']},
-					{kind: KIND.OPTION, key: 'audioPassthroughMode', label: () => $L('Passthrough'), desc: () => $L('How compressed surround sound reaches your TV or receiver.'), options: getPassthroughModeOptions, fallback: () => $L('Auto'), icon: 'surround_sound', when: (ctx) => !inBrowserElement(ctx), keywords: () => ['silent', 'silence', 'no sound']},
+					{kind: KIND.OPTION, key: 'audioPassthroughMode', label: () => $L('Passthrough'), desc: () => $L('How compressed surround sound reaches your TV or receiver.'), options: getPassthroughModeOptions, fallback: () => $L('Auto'), icon: 'surround_sound', keywords: () => ['silent', 'silence', 'no sound']},
 					{kind: KIND.TOGGLE, key: 'downmixToStereo', label: () => $L('Downmix to Stereo'), desc: () => $L('Mix all decoded audio down to two channels.'), icon: 'speaker'},
 					{kind: KIND.TOGGLE, key: 'stereoUpmixEnabled', label: () => $L('Stereo to Surround Upmix'), desc: () => $L('Upmix stereo audio to 5.1 surround via server transcoding'), icon: 'equalizer', when: (ctx) => !ctx.settings.downmixToStereo},
 					{kind: KIND.SECTION, id: 'passthroughSettings', label: () => $L('Passthrough Settings'), when: whenPassthrough},
-					{kind: KIND.TOGGLE, key: 'ac3Passthrough', label: () => $L('AC3 Passthrough'), desc: () => $L('Bitstream AC3 to external decoder'), icon: 'speaker', when: whenWebOSPassthrough},
-					{kind: KIND.TOGGLE, key: 'eac3Passthrough', label: () => $L('EAC3 Passthrough'), desc: () => $L('Bitstream E-AC-3, including Dolby Atmos (JOC).'), icon: 'surround_sound', when: whenWebOSPassthrough},
 					{kind: KIND.TOGGLE, key: 'dtsPassthrough', label: () => $L('DTS Core Passthrough'), desc: () => $L('Bitstream DTS audio to AVR only; requires receiver support and DTS source track'), icon: 'audiotrack', when: whenPassthrough},
 					{kind: KIND.TOGGLE, key: 'dtshdPassthrough', label: () => $L('DTS-HD MA Passthrough'), desc: () => $L('Bitstream DTS-HD, including DTS:X.'), icon: 'high_quality', when: whenPassthrough},
-					{kind: KIND.TOGGLE, key: 'truehdPassthrough', label: () => $L('TrueHD Passthrough'), desc: () => $L('Bitstream TrueHD, including Dolby Atmos.'), icon: 'graphic_eq', when: (ctx) => whenPassthrough(ctx) && !ctx.isWebOS},
-					{kind: KIND.TOGGLE, key: 'experimentalTruehd', label: () => $L('Experimental TrueHD Attempt'), desc: (ctx) => (ctx.isWebOS ? $L('Only for LG TVs changed to bitstream TrueHD, such as rooted ones running dts_restore_plus. Requires eARC + receiver and Digital Sound Output set to Pass Through.') : $L('May fall back to PCM, DD+, or AC3. Requires eARC + receiver. Not for TV speakers.')), icon: 'speaker', when: (ctx) => whenTruehdOptIn(ctx) && (ctx.isTizen || ctx.isWebOS), onToggle: (ctx) => ctx.actions.toggleExperimentalTruehd()},
+					{kind: KIND.TOGGLE, key: 'truehdPassthrough', label: () => $L('TrueHD Passthrough'), desc: () => $L('Bitstream TrueHD, including Dolby Atmos.'), icon: 'graphic_eq', when: whenPassthrough},
+					{kind: KIND.TOGGLE, key: 'experimentalTruehd', label: () => $L('Experimental TrueHD Attempt'), desc: () => $L('May fall back to PCM, DD+, or AC3. Requires eARC + receiver. Not for TV speakers.'), icon: 'speaker', when: (ctx) => whenTruehdOptIn(ctx) && ctx.isTizen, onToggle: (ctx) => ctx.actions.toggleExperimentalTruehd()},
 					{kind: KIND.SECTION, id: 'audioAdvanced', label: () => $L('Advanced')},
 					{kind: KIND.OPTION, key: 'maxAudioChannels', label: () => $L('Max Audio Channels'), desc: () => $L('Configure the maximum channels of your audio setup. Multichannel streams exceeding this limit will downmix or transcode.'), options: getMaxAudioChannelsOptions, fallback: () => $L('Auto Detect'), icon: 'speaker_group', padded: true},
 					{
@@ -1153,8 +1093,6 @@ export const SETTINGS_SCHEMA = [
 					{kind: KIND.SECTION, id: 'subtitleRendering', label: () => $L('Subtitle Rendering'), when: whenSubtitlesOn},
 					{kind: KIND.TOGGLE, key: 'enablePgsRendering', label: () => $L('PGS Direct Play'), desc: () => $L('Direct play PGS subtitles'), icon: 'image', when: whenSubtitlesOn},
 					{kind: KIND.TOGGLE, key: 'assDirectPlay', label: () => $L('ASS/SSA Direct Play'), desc: () => $L('Direct play ASS/SSA subtitles'), icon: 'text_snippet', when: whenSubtitlesOn},
-					{kind: KIND.TOGGLE, key: 'waitForAssSubtitles', label: () => $L('Wait for ASS/SSA subtitles'), desc: () => $L('Hold the video until styled subtitles are ready so the first lines show'), icon: 'timer', when: (ctx) => whenSubtitlesOn(ctx) && ctx.isWebOS && ctx.settings.assDirectPlay !== false},
-					{kind: KIND.TOGGLE, key: 'webosEmbeddedTextSubtitles', label: () => $L('Read embedded text subtitles from the file'), desc: () => $L('Show SRT subtitles from inside the file instead of waiting for the server to extract them'), icon: 'subtitles', when: (ctx) => whenSubtitlesOn(ctx) && ctx.isWebOS}
 				]
 			},
 			{
@@ -1241,29 +1179,6 @@ export const SETTINGS_SCHEMA = [
 					{kind: KIND.TOGGLE, key: 'replaceSkipOutroWithNextUp', label: () => $L('Replace Skip Outro with Next Up Display'), desc: () => $L('Show the Next Up overlay instead of the Skip Outro button.'), icon: 'skip_next', when: (ctx) => ctx.settings.outroAction !== 'none'},
 					{kind: KIND.TOGGLE, key: 'showNextAirDate', label: () => $L('Next air date at the end'), desc: () => $L("When the next episode isn't in your library yet, the end of episode card says when it airs"), icon: 'event_available_outlined', when: (ctx) => ctx.settings.nextUpBehavior !== 'disabled'},
 					{kind: KIND.OPTION, key: 'stillWatchingBehavior', label: () => $L('Still Watching Prompt'), options: getStillWatchingBehaviorOptions, fallback: () => $L('3 episodes'), desc: () => $L('Prompt to Continue Watching after X consecutive episodes.'), icon: 'visibility'}
-				]
-			},
-			{
-				id: 'syncPlay',
-				icon: 'groups',
-				section: () => $L('Watch Together'),
-				label: () => $L('Watch Parties'),
-				description: () => $L('Watch with friends on this server, everyone in step'),
-				rows: [
-					{kind: KIND.SECTION, id: 'syncPlayOptions', label: () => $L('Watch Parties')},
-					{kind: KIND.TOGGLE, key: 'syncplayEnabled', label: () => $L('Watch Parties'), desc: () => $L('Watch with friends on this server, everyone in step'), icon: 'groups'},
-					{kind: KIND.TEXT, id: 'watchPartiesNeedMoonbase', text: () => `${$L('Watch Parties need Moonbase on this server')}. ${$L('Ask whoever runs the server to install the Moonbase plugin. On Jellyfin, SyncPlay still works without it.')}`, when: (ctx) => whenWatchParties(ctx) && ctx.watchParties?.needsMoonbase === true},
-					{kind: KIND.TEXT, id: 'watchPartiesTurnedOff', text: () => $L('Watch Parties are turned off on this server.'), when: (ctx) => whenWatchParties(ctx) && ctx.watchParties?.turnedOff === true},
-					{kind: KIND.OPTION, key: 'watchPartyService', label: () => $L('Start parties with'), desc: () => $L('You can join rooms of both kinds'), options: getWatchPartyServiceOptions, fallback: () => $L('Watch Party'), icon: 'group_work', when: (ctx) => whenMoonbaseParties(ctx) && ctx.serverType === 'jellyfin'},
-					{kind: KIND.NAV, id: 'openWatchParties', label: () => $L('Open Watch Parties'), desc: () => $L('Start one or join one in progress'), icon: 'groups', action: (ctx) => ctx.actions.openWatchParties?.(), when: whenWatchParties},
-					{kind: KIND.TOGGLE, key: 'watchPartyChatOverlay', label: () => $L('Show chat over the video'), desc: () => $L('New messages show for a few seconds'), icon: 'subtitles', when: whenMoonbaseParties},
-					{kind: KIND.TOGGLE, key: 'watchPartyAlerts', label: () => $L('Party alerts'), desc: () => $L('Show a banner when someone on this server starts one'), icon: 'notifications_active', when: whenMoonbaseParties},
-					{kind: KIND.TOGGLE, key: 'syncplayAutoOpen', label: () => $L('Open SyncPlay'), desc: () => $L('Automatically open SyncPlay dialog when starting playback'), icon: 'group_work', when: (ctx) => whenWatchParties(ctx) && ctx.serverType === 'jellyfin'},
-					{kind: KIND.TOGGLE, key: 'syncPlayAdvancedCorrectionEnabled', label: () => $L('Sync correction'), desc: () => $L('Keep this device in step with the room'), icon: 'tune', when: whenDriftCorrection},
-					{kind: KIND.TOGGLE, key: 'syncPlayEnableSyncCorrection', label: () => $L('Correct drift'), desc: () => $L('Automatically adjust playback to stay in sync'), icon: 'sync', when: whenSyncCorrection},
-					{kind: KIND.TOGGLE, key: 'syncPlayUseSkipToSync', label: () => $L('Skip to Sync'), desc: () => $L('Use seeking to sync'), icon: 'skip_next', when: whenSyncCorrection},
-					{kind: KIND.SLIDER, key: 'syncPlayMinDelaySkipToSync', label: () => $L('Minimum Skip Delay'), min: 0, max: 15000, step: 250, format: milliseconds, icon: 'timer', when: (ctx) => whenSyncCorrection(ctx) && ctx.settings.syncPlayUseSkipToSync},
-					{kind: KIND.SLIDER, key: 'syncPlayExtraTimeOffset', label: () => $L('Extra offset'), min: -2000, max: 2000, step: 100, format: milliseconds, icon: 'schedule', when: whenDriftCorrection}
 				]
 			}
 		]
@@ -1434,7 +1349,7 @@ export const SETTINGS_SCHEMA = [
 						when: (ctx) => whenNewMediaFilters(ctx) && ctx.newMediaLibraries.length > 0,
 						action: (ctx) => ctx.actions.openNewMediaLibraries()
 					},
-					// Moonbase for Plex sends no recording notifications.
+					//  sends no recording notifications.
 					notificationRow('notifyOnRecordings', () => $L('Recordings'), () => $L('When a recording you scheduled finishes or fails'), 'event_available_outlined',
 						(ctx) => whenNotificationCenter(ctx) && (ctx.serverType === 'jellyfin' || ctx.serverType === 'emby')),
 					{kind: KIND.SECTION, id: 'notificationsSeerr', label: (ctx) => ctx.seerrLabel, when: whenSeerr},
@@ -1486,7 +1401,7 @@ export const SETTINGS_SCHEMA = [
 						id: 'platform',
 						icon: 'tv',
 						label: () => $L('Platform'),
-						value: (ctx) => (ctx.capabilities?.tizenVersionDisplay ? 'Tizen' : ctx.capabilities?.webosVersionDisplay ? 'webOS' : ctx.capabilities?.vegaVersionDisplay ? 'Fire TV' : ctx.capabilities?.xboxVersionDisplay ? 'Xbox' : ctx.capabilities?.rokuVersionDisplay ? 'Roku' : $L('Unknown'))
+						value: () => 'Tizen',
 					},
 					{kind: KIND.NAV, id: 'sourceCode', label: () => $L('Source Code'), desc: () => 'github.com/Moonfin-Client/Smart-TV', icon: 'code', action: (ctx) => ctx.actions.openQrLink($L('Source Code'), 'https://github.com/Moonfin-Client/Smart-TV', 'setting-sourceCode')},
 					{kind: KIND.NAV, id: 'reportIssue', label: () => $L('Report an Issue'), desc: () => $L('Open the issue tracker on GitHub'), icon: 'bug_report', action: (ctx) => ctx.actions.openQrLink($L('Report an Issue'), 'https://github.com/Moonfin-Client/Smart-TV/issues', 'setting-reportIssue')},
@@ -1505,10 +1420,10 @@ export const SETTINGS_SCHEMA = [
 					{
 						kind: KIND.INFO,
 						id: 'osVersion',
-						label: (ctx) => (ctx.capabilities?.tizenVersionDisplay ? $L('Tizen Version') : ctx.capabilities?.vegaVersionDisplay ? $L('Vega OS Version') : ctx.capabilities?.xboxVersionDisplay ? $L('Xbox OS Version') : ctx.capabilities?.rokuVersionDisplay ? $L('Roku OS Version') : $L('webOS Version')),
-						value: (ctx) => ctx.capabilities?.tizenVersionDisplay || ctx.capabilities?.webosVersionDisplay || ctx.capabilities?.vegaVersionDisplay || ctx.capabilities?.xboxVersionDisplay || ctx.capabilities?.rokuVersionDisplay,
+						label: () => $L('Tizen Version'),
+						value: (ctx) => ctx.capabilities?.tizenVersionDisplay,
 						icon: 'settings',
-						when: (ctx) => !!(ctx.capabilities?.tizenVersionDisplay || ctx.capabilities?.webosVersionDisplay || ctx.capabilities?.vegaVersionDisplay || ctx.capabilities?.xboxVersionDisplay || ctx.capabilities?.rokuVersionDisplay)
+						when: (ctx) => !!ctx.capabilities?.tizenVersionDisplay
 					},
 					{kind: KIND.INFO, id: 'firmware', label: () => $L('Firmware'), value: (ctx) => ctx.capabilities?.firmwareVersion, icon: 'memory', when: (ctx) => !!ctx.capabilities?.firmwareVersion},
 					{

@@ -1,5 +1,5 @@
 // How much this device can pull from a server each second, by the server's own
-// bitrate test, or on Plex by the start of a library file.
+// bitrate test.
 //
 // A wireless link can carry far less than the device plays, and a stream asked for
 // at more than the link carries stalls from start to finish. Where a platform asks
@@ -82,12 +82,9 @@ const timeDownload = async (url, headers, bytes) => {
 	return {ms, bitsPerSecond};
 };
 
-// Plex has no bitrate test, so the start of a file in its library stands in, with the token in its address.
-const measure = async ({serverUrl, serverType, authHeader, testFileUrl}) => {
-	const plexFile = serverType === 'plex' && testFileUrl ? await testFileUrl().catch(() => null) : null;
-	if (serverType === 'plex' && !plexFile) return null;
-	const headers = plexFile ? {} : {Authorization: authHeader, ...legacyAuthHeader(serverType, authHeader)};
-	const urlFor = (bytes) => plexFile || `${serverUrl}/Playback/BitrateTest?Size=${bytes}`;
+const measure = async ({serverUrl, serverType, authHeader}) => {
+	const headers = {Authorization: authHeader, ...legacyAuthHeader(serverType, authHeader)};
+	const urlFor = (bytes) => `${serverUrl}/Playback/BitrateTest?Size=${bytes}`;
 	let result = await timeDownload(urlFor(TEST_BYTES), headers, TEST_BYTES);
 	if (result && result.ms < SHORT_TEST_MS) result = (await timeDownload(urlFor(LONGER_TEST_BYTES), headers, LONGER_TEST_BYTES)) || result;
 	return result ? Math.max(LOWEST_BITRATE, Math.round(result.bitsPerSecond * HEADROOM)) : null;

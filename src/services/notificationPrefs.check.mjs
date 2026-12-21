@@ -84,8 +84,6 @@ saves = []
 await P.syncNotificationPrefs(S, 't', 'u5', true)
 assert.equal(saves.length, 0, 'nothing left to send')
 
-assert.equal(P.notificationChoicesKept({ notificationCenter: true }, 'plex'), true)
-assert.equal(P.notificationChoicesKept({}, 'plex'), false)
 assert.equal(P.notificationChoicesKept({}, 'emby'), true)
 assert.equal(P.notificationChoicesKept(null, 'jellyfin'), false)
 

@@ -7,11 +7,6 @@ import {platformFetch} from './secureFetch';
 import {makeUserRoutes, trimQuerySeparator, legacyAuthHeader, buildUserImageUrl} from '../utils/serverRoutes';
 import * as userDataSync from './userDataSync';
 import {SUPPORTED_COMMANDS} from './remoteControl';
-import {createPlexApi, withEveryMethod} from './plexApi';
-import {createSiloApi, withEverySiloMethod} from './siloApi';
-import {onSiloTokensRotated, refreshSiloAvatars, siloServerKey, siloSessionFor, siloSessionOfAccount} from './siloSession';
-import {isPlexServer, registerPlexServer} from '../utils/plexUrls';
-import {registerSiloServer} from '../utils/siloUrls';
 import {readStudioRow} from '../utils/studioRowSort';
 const APP_VERSION = packageJson.version;
 
@@ -23,7 +18,7 @@ let deviceId = null;
 let currentServer = null;
 let currentUser = null;
 let accessToken = null;
-let serverType = 'jellyfin';
+const serverType = 'jellyfin';
 
 // Parent ids that came back 401 or 403 this session. They're skipped after that so a
 // restricted user doesn't keep hitting the server with 401s, which can trip a reverse
@@ -40,19 +35,11 @@ export const setServer = (serverUrl) => {
 	currentServer = normalizeServerUrl(serverUrl);
 };
 
-export const setServerType = (type) => {
-	serverType = type === 'emby' || type === 'plex' || type === 'silo' ? type : 'jellyfin';
-	// eslint-disable-next-line no-use-before-define
-	applyServerType();
-};
-
 export const getServerType = () => serverType;
 
 // Jellyfin 12 drops the lowercase api_key param while Emby still requires it
 export const getTokenParam = (type) => {
-	const kind = type || serverType;
-	if (kind === 'plex') return 'X-Plex-Token';
-	return kind === 'emby' ? 'api_key' : 'ApiKey';
+	return (type || serverType) === 'emby' ? 'api_key' : 'ApiKey';
 };
 
 // Exported for the callers that build a raw URL instead of going through request().
@@ -80,6 +67,13 @@ export const onForbidden = (listener) => {
 
 // Parents the server refused are remembered so they aren't asked for again, which has to be
 // forgotten when the refusal might have been about the hour and not the parent.
+// Who wants to know when the signed-in session's token is refused, so the app returns to sign-in.
+const unauthorizedListeners = new Set();
+export const onUnauthorized = (listener) => {
+	unauthorizedListeners.add(listener);
+	return () => unauthorizedListeners.delete(listener);
+};
+
 export const clearAccessDenied = () => accessDeniedParentIds.clear();
 
 export const setAuth = (userId, token) => {
@@ -87,7 +81,6 @@ export const setAuth = (userId, token) => {
 	accessToken = token;
 	accessDeniedParentIds.clear();
 	libraryIndex = null;
-	if (serverType === 'plex') registerPlexServer(currentServer, token);
 	if (token) reportCapabilities();
 };
 
@@ -137,7 +130,6 @@ export const getServerUrl = () => currentServer;
 export const getUserId = () => currentUser;
 export const getApiKey = () => accessToken;
 export const getDeviceInfo = () => ({appName: APP_NAME, appVersion: APP_VERSION, deviceName: DEVICE_NAME, deviceId});
-export const refreshSavedSiloAvatars = (accounts) => refreshSiloAvatars(accounts, {deviceInfo: getDeviceInfo(), platform: platformTag});
 export const buildEmbyAuthHeader = (token) => buildAuthHeader('emby', token);
 
 // Past roughly this much of a query string, servers and the proxies in front of them start
@@ -216,8 +208,6 @@ const readQueryFilters = (send, userId, parentId, includeItemTypes) => {
 	]).then(([legacy, current]) => mergeQueryFilters(legacy, current));
 };
 
-// Goes through secureFetch so Let's Encrypt servers still work on old webOS TVs whose CA store
-// rejects them.
 const fetchWithTimeout = (url, options = {}, timeoutMs = DEFAULT_TIMEOUT_MS) =>
 	mediaServerQueue.run(() => platformFetch(url, options, timeoutMs));
 export const getDeviceId = () => deviceId;
@@ -275,6 +265,7 @@ const request = async (endpoint, options = {}) => {
 			accessDeniedParentIds.add(parentId);
 		}
 		if (response.status === 403) forbiddenListeners.forEach((listener) => listener());
+		if (response.status === 401 && accessToken && !parentId) unauthorizedListeners.forEach((listener) => listener());
 		const error = new Error('API Error: ' + response.status);
 		error.status = response.status;
 		error.connectionType = classifyError(error);
@@ -314,7 +305,7 @@ let capabilitiesSent = null;
 // Signing in reports what this session can do and the socket opening a moment later would send it
 // again, so the socket skips a report made for the same session in the last few seconds.
 export function reportCapabilities({unlessRecent = false} = {}) {
-	if (!currentServer || !accessToken || serverType === 'plex' || serverType === 'silo') return;
+	if (!currentServer || !accessToken) return;
 	const session = `${currentServer}|${accessToken}`;
 	if (unlessRecent && capabilitiesSent?.session === session && Date.now() - capabilitiesSent.at < 10000) return;
 	capabilitiesSent = {session, at: Date.now()};
@@ -370,11 +361,8 @@ const matchOnEmby = async (wanted) => {
 const INDEX_PAGE = 1000;
 const INDEX_TTL_MS = 30 * 60 * 1000;
 
-// On Plex the api object asks for the same page in Plex's own terms.
-const indexPage = (start) => (serverType === 'plex'
-	// eslint-disable-next-line no-use-before-define
-	? api.getItems({IncludeItemTypes: 'Movie,Series', Fields: 'ProviderIds', StartIndex: start, Limit: INDEX_PAGE})
-	: request(`${userRoutes.items()}Recursive=true&${OWNED_TYPES}&CollapseBoxSetItems=false&Fields=ProviderIds&EnableImages=false&EnableUserData=false&EnableTotalRecordCount=false&StartIndex=${start}&Limit=${INDEX_PAGE}`));
+const indexPage = (start) => (
+	request(`${userRoutes.items()}Recursive=true&${OWNED_TYPES}&CollapseBoxSetItems=false&Fields=ProviderIds&EnableImages=false&EnableUserData=false&EnableTotalRecordCount=false&StartIndex=${start}&Limit=${INDEX_PAGE}`));
 
 const loadLibraryIndex = async () => {
 	const index = {};
@@ -413,10 +401,7 @@ const matchOnJellyfin = async (wanted) => {
 	const found = {};
 	for (let i = 0; i < ids.length; i += MATCH_CHUNK) {
 		const chunk = ids.slice(i, i + MATCH_CHUNK);
-		const res = serverType === 'plex'
-			// eslint-disable-next-line no-use-before-define
-			? await api.getItems({Ids: chunk.join(',')})
-			: await request(`${userRoutes.items()}Ids=${chunk.join(',')}&Fields=${HOME_ROW_ITEM_FIELDS}`);
+		const res = await request(`${userRoutes.items()}Ids=${chunk.join(',')}&Fields=${HOME_ROW_ITEM_FIELDS}`);
 		for (const item of (res?.Items || [])) addToIndex(found, item, item);
 	}
 	return found;
@@ -550,25 +535,25 @@ const publishUserData = (itemId, patch) => (response) => {
 // progress bar under a watched mark.
 const playedUserData = (played) => ({Played: played, PlayedPercentage: null, PlaybackPositionTicks: 0});
 
-// Emby's own rating routes answer 200 and keep nothing, so Emby rates through Moonbase. Without
-// Moonbase that route is a 404 and there's nowhere to keep a rating, so it isn't an error.
+// Emby's own rating routes answer 200 and keep nothing, so Emby rates through the plugin. Without
+// the plugin that route is a 404 and there's nowhere to keep a rating, so it isn't an error.
 // A thumb goes through Jellyfin's rating route, which picks its own score, and a score is written
 // straight into the user data on its scale of ten.
 const ratingCallsVia = (send, type) => {
-	const viaMoonbase = (itemId, method, query = '') => send(`/Moonfin/UserRatings/${itemId}${query}`, {method})
+	const viaPlugin = (itemId, method, query = '') => send(`/Moonfin/UserRatings/${itemId}${query}`, {method})
 		.catch((err) => { if (err.status !== 404) throw err; });
 	const emby = () => type() === 'emby';
 	return {
 		setRating: (itemId, likes) => (emby()
-			? viaMoonbase(itemId, 'POST', `?Likes=${likes}`)
+			? viaPlugin(itemId, 'POST', `?Likes=${likes}`)
 			: send(`/UserItems/${itemId}/Rating?Likes=${likes}`, {method: 'POST'})
 		).then(publishUserData(itemId, {Likes: likes})),
 		setNumericRating: (itemId, rating) => (emby()
-			? viaMoonbase(itemId, 'POST', `?Rating=${rating}`)
+			? viaPlugin(itemId, 'POST', `?Rating=${rating}`)
 			: send(`/UserItems/${itemId}/UserData`, {method: 'POST', body: {Rating: rating}})
 		).then(publishUserData(itemId, {Rating: rating})),
 		clearRating: (itemId) => (emby()
-			? viaMoonbase(itemId, 'DELETE')
+			? viaPlugin(itemId, 'DELETE')
 			: send(`/UserItems/${itemId}/Rating`, {method: 'DELETE'})
 		).then(publishUserData(itemId, {Rating: null, Likes: null}))
 	};
@@ -694,6 +679,8 @@ export const api = {
 			timeoutMs: PLAYBACK_TIMEOUT_MS
 		});
 	},
+
+	logout: () => request('/Sessions/Logout', {method: 'POST', timeoutMs: LOGOUT_TIMEOUT_MS}),
 
 	reportPlaybackStart: (data) => request('/Sessions/Playing', {
 		method: 'POST',
@@ -1076,442 +1063,9 @@ export const api = {
 
 	restartServer: () => request('/System/Restart', {method: 'POST'}),
 
-	// The same shape createApiForServer answers with, so anything holding a per server cache can
-	// tell the two apart without knowing which kind it was handed.
 	getServerInfo: () => ({
 		serverUrl: currentServer,
 		accessToken,
 		userId: currentUser
 	})
-};
-
-// The name a Plex account was saved under, since a Plex server has no route that says who's signed in.
-const savedUserName = async (serverUrl, userId) => {
-	const {getAllServersArray} = await import('./multiServerManager');
-	const wanted = normalizeServerUrl(serverUrl);
-	const entry = (await getAllServersArray()).find((s) => s.userId === userId && normalizeServerUrl(s.url) === wanted);
-	return entry?.username || null;
-};
-
-const jellyfinMethods = {...api};
-const methodNames = Object.keys(jellyfinMethods);
-
-const plexApiFor = (readUrl, readToken, readUserId) => withEveryMethod(createPlexApi({
-	getBaseUrl: readUrl,
-	getToken: readToken,
-	getUserId: readUserId,
-	getDeviceInfo,
-	getUserName: () => savedUserName(readUrl(), readUserId())
-}), methodNames);
-
-const siloApiFor = (readUrl, readToken, readUserId) => withEverySiloMethod(createSiloApi({
-	getBaseUrl: readUrl,
-	getToken: readToken,
-	getUserId: readUserId,
-	getDeviceInfo,
-	platform: platformTag
-}), methodNames);
-
-// The Silo apis built for other servers (and profiles), oldest first.
-const siloApis = new Map();
-const MAX_SILO_APIS = 8;
-
-// Silo rotates the account's tokens on every refresh. The signed-in session follows, so the api keeps finding it.
-onSiloTokensRotated((session, previousToken) => {
-	if (accessToken === previousToken && siloServerKey(currentServer) === session.server) accessToken = session.tokens.accessToken;
-});
-
-// Built on the first sign-in to a server of that type, so launch doesn't build the ones it won't use.
-const API_BUILDERS = {plex: plexApiFor, silo: siloApiFor};
-const methodsByType = {};
-const methodsFor = (type) => {
-	const build = API_BUILDERS[type];
-	if (!build) return jellyfinMethods;
-	if (!methodsByType[type]) methodsByType[type] = build(() => currentServer, () => accessToken, () => currentUser);
-	return methodsByType[type];
-};
-let activeMethods = jellyfinMethods;
-
-// The api object everything imports stays the same object, with its methods swapped for the kind of server signed in.
-const applyServerType = () => {
-	if (serverType === 'plex') registerPlexServer(currentServer, accessToken);
-	if (serverType === 'silo') registerSiloServer(currentServer);
-	const wanted = methodsFor(serverType);
-	if (wanted === activeMethods) return;
-	activeMethods = wanted;
-	// Plex and Silo add methods Jellyfin doesn't have, and those have to go again.
-	Object.keys(api).forEach((name) => {
-		if (!Object.prototype.hasOwnProperty.call(wanted, name)) delete api[name];
-	});
-	Object.assign(api, wanted);
-};
-
-// An api bound to one server, for reading across several servers at once.
-export const createApiForServer = (serverUrl, token, userId, serverTypeOverride = 'jellyfin') => {
-	let url = serverUrl?.trim();
-	if (url) {
-		url = url.replace(/\/+$/, '');
-		if (!/^https?:\/\//i.test(url)) {
-			url = 'http://' + url;
-		}
-	}
-
-	if (serverTypeOverride === 'plex' || isPlexServer(url)) {
-		registerPlexServer(url, token);
-		return plexApiFor(() => url, () => token, () => userId);
-	}
-
-	// The token may have rotated since it was saved, and the session it belonged to still knows it. One api per server,
-	// login and profile, since it holds the playback sessions it started: a stop or progress report for another
-	// server's title has to reach the one that started it.
-	if (serverTypeOverride === 'silo') {
-		registerSiloServer(url);
-		// Keyed by the account, not the token, which Silo rotates on every refresh. The account found now is kept, since its
-		// session only remembers a handful of the tokens it replaced.
-		const accountId = siloSessionFor(url, token)?.accountId;
-		const key = `${url}|${accountId ? `account:${accountId}` : token}|${userId}`;
-		let silo = siloApis.get(key);
-		if (!silo) {
-			// The account's session as it is now: a sign-in again after the last one ended opens a new one.
-			const session = () => (accountId ? siloSessionOfAccount(url, accountId) : siloSessionFor(url, token));
-			silo = siloApiFor(() => url, () => session()?.tokens?.accessToken || token, () => userId);
-			siloApis.set(key, silo);
-			if (siloApis.size > MAX_SILO_APIS) siloApis.delete(siloApis.keys().next().value);
-		}
-		return silo;
-	}
-
-	const getServerAuthHeader = () => buildAuthHeader(serverTypeOverride, token);
-	const serverUserRoutes = makeUserRoutes(() => serverTypeOverride, () => userId);
-
-	const serverRequest = async (endpoint, options = {}) => {
-		const requestUrl = `${url}${trimQuerySeparator(endpoint)}`;
-		const deniedParentId = parentIdOf(endpoint);
-		const deniedKey = deniedParentId ? `${url}|${deniedParentId}` : null;
-		if (deniedKey && accessDeniedParentIds.has(deniedKey)) {
-			const error = new Error('Access denied (cached): ' + deniedParentId);
-			error.status = 403;
-			throw error;
-		}
-
-		let response;
-		try {
-			const authHeader = getServerAuthHeader();
-			response = await fetchWithTimeout(requestUrl, {
-				method: options.method || 'GET',
-				headers: {
-					'Authorization': authHeader,
-					...legacyAuthHeader(serverTypeOverride, authHeader),
-					'Content-Type': 'application/json',
-					...options.headers
-				},
-				body: options.body ? JSON.stringify(options.body) : undefined
-			}, options.timeoutMs || DEFAULT_TIMEOUT_MS);
-		} catch (err) {
-			const typed = new Error(err.message);
-			typed.connectionType = classifyError(err);
-			throw typed;
-		}
-
-		if (!response.ok) {
-			if ((response.status === 401 || response.status === 403) && deniedKey) {
-				accessDeniedParentIds.add(deniedKey);
-			}
-			const error = new Error('API Error: ' + response.status);
-			error.status = response.status;
-			error.connectionType = classifyError(error);
-			throw await withReplyBody(error, response);
-		}
-
-		if (response.status === 204) {
-			return null;
-		}
-
-		const text = await response.text();
-		if (!text) return null;
-		return JSON.parse(text);
-	};
-
-	return {
-		getLibraries: () => (serverTypeOverride === 'emby'
-			? withoutHiddenViews(serverRequest(serverUserRoutes.views()), serverRequest(`/Users/${userId}`))
-			: serverRequest(serverUserRoutes.views())),
-
-		getAllLibraries: () => serverRequest(`${serverUserRoutes.views()}IncludeHidden=true`),
-
-		getUserConfiguration: () => serverRequest(`/Users/${userId}`),
-
-		updateUserConfiguration: (config) => serverRequest(serverUserRoutes.configuration(), {
-			method: 'POST',
-			body: config
-		}),
-
-		// UserData is named so a saved rating comes back when the title is reopened.
-		getItem: (itemId) =>
-			serverRequest(`${serverUserRoutes.item(itemId)}Fields=Overview,Genres,People,Studios,MediaSources,MediaStreams,ExternalUrls,ProviderIds,RemoteTrailers,Taglines,UserData`),
-
-		getItemMediaInfo: (itemId) =>
-			serverRequest(`${serverUserRoutes.item(itemId)}Fields=MediaSources,MediaStreams`),
-
-		getPerson: (itemId) => serverRequest(serverUserRoutes.item(itemId)),
-
-		getItemsByPerson: (personId, limit = 100) =>
-			serverRequest(`${serverUserRoutes.items()}PersonIds=${personId}&Recursive=true&IncludeItemTypes=Movie,Series,MusicVideo,Episode&SortBy=PremiereDate&SortOrder=Descending&Limit=${limit}&Fields=PrimaryImageAspectRatio,ProductionYear,OfficialRating,BasicSyncInfo,People&EnableTotalRecordCount=false`),
-
-		getItems: (params = {}) => serverRequest(`${serverUserRoutes.items()}${toQuery(itemsQueryFor(params, serverTypeOverride))}`),
-
-		getGenres: (libraryId, includeItemTypes = 'Movie,Series', sortBy = 'SortName', sortOrder = 'Ascending') => {
-			const params = libraryId ? `&ParentId=${libraryId}` : '';
-			return serverRequest(`/Genres?UserId=${userId}&SortBy=${encodeURIComponent(sortBy)}&SortOrder=${encodeURIComponent(sortOrder)}&Recursive=true&IncludeItemTypes=${encodeURIComponent(includeItemTypes)}${params}`);
-		},
-
-		getQueryFilters: (parentId, includeItemTypes) =>
-			readQueryFilters(serverRequest, userId, parentId, includeItemTypes),
-
-		getMusicGenres: (params = {}) => {
-			const merged = {UserId: userId, SortBy: 'SortName', SortOrder: 'Ascending', Recursive: 'true'};
-			Object.keys(params).forEach(function (k) { merged[k] = String(params[k]); });
-			return serverRequest(`/Genres?${buildQueryString(merged)}`);
-		},
-
-		getResumeItems: (limit = 12, parentId = null) =>
-			serverRequest(`${serverUserRoutes.resume()}Limit=${limit}${parentId ? `&ParentId=${parentId}` : ''}&Recursive=true&Fields=PrimaryImageAspectRatio,Overview,BackdropImageTags,ParentBackdropImageTags,ParentBackdropItemId,ProviderIds&MediaTypes=Video&EnableTotalRecordCount=false&ExcludeItemTypes=Book`),
-
-		getNextUp: (limit = 12, seriesId = null, maxDays = 0) => {
-			const fields = 'PrimaryImageAspectRatio,Overview,BackdropImageTags,ParentBackdropImageTags,ParentBackdropItemId,ParentLogoItemId,ParentLogoImageTag,ProviderIds';
-			let endpoint = `/Shows/NextUp?UserId=${userId}&Limit=${limit}&Fields=${fields}`;
-			if (seriesId) endpoint += `&SeriesId=${seriesId}`;
-			endpoint += homeNextUpQuery(seriesId, maxDays, serverTypeOverride);
-			return serverRequest(endpoint);
-		},
-
-		getLatestMedia: (libraryId = null, limit = 16) => {
-			let endpoint = `${serverUserRoutes.latest()}Limit=${limit}&Fields=${encodeURIComponent(HOME_ROW_ITEM_FIELDS)}`;
-			if (libraryId) endpoint += `&ParentId=${libraryId}`;
-			return serverRequest(endpoint);
-		},
-
-		getCollections: (limit = 50, sortBy = 'SortName', sortOrder = 'Ascending') =>
-			serverRequest(`${serverUserRoutes.items()}IncludeItemTypes=BoxSet&Recursive=true&SortBy=${encodeURIComponent(sortBy)}&SortOrder=${encodeURIComponent(sortOrder)}&Limit=${limit}&Fields=PrimaryImageAspectRatio,ProductionYear,OfficialRating`),
-
-		getCollectionMembers: (collectionId, limit = 500, startIndex = 0) =>
-			serverRequest(`${serverUserRoutes.items()}ParentId=${collectionId}&Limit=${limit}${startIndex > 0 ? `&StartIndex=${startIndex}` : ''}`),
-
-		getRandomItems: (contentType = 'both', limit = 10, parentId = null, genreName = null, fields = 'PrimaryImageAspectRatio,Overview,Genres,ProviderIds,OfficialRating,ChildCount') => {
-			const includeTypes = randomItemTypes(contentType);
-			const parentParam = parentId ? `&ParentId=${parentId}` : '';
-			const genreParam = genreName ? `&Genres=${encodeURIComponent(genreName)}` : '';
-			return serverRequest(`${serverUserRoutes.items()}IncludeItemTypes=${includeTypes}&Recursive=true&SortBy=Random&Limit=${limit}&Fields=${encodeURIComponent(fields)}&HasBackdrop=true&ExcludeItemTypes=BoxSet&CollapseBoxSetItems=false${parentParam}${genreParam}`);
-		},
-
-		getRandomItem: (includeTypes = 'Movie,Series') =>
-			serverRequest(`${serverUserRoutes.items()}IncludeItemTypes=${includeTypes}&Recursive=true&SortBy=Random&Limit=1&Fields=PrimaryImageAspectRatio,Overview&ExcludeItemTypes=BoxSet`),
-
-		search: (query, limit = 240, types = searchTypes(serverTypeOverride)) =>
-			serverRequest(`${serverUserRoutes.items()}SearchTerm=${encodeURIComponent(query)}&IncludeItemTypes=${types}&Recursive=true&Limit=${limit}&Fields=PrimaryImageAspectRatio,Overview,AlbumArtist,SeriesName,ParentIndexNumber,IndexNumber,ProviderIds,UserData,OfficialRating&EnableTotalRecordCount=false`),
-
-		searchPeople: (query, limit = 24) =>
-			serverRequest(`/Persons?searchTerm=${encodeURIComponent(query)}&Limit=${limit}&Fields=PrimaryImageAspectRatio`, {timeoutMs: PEOPLE_SEARCH_TIMEOUT_MS}),
-
-		getSimilar: (itemId, limit = 12, bypass = null) => {
-			const bypassQuery = bypass ? `&bypass=${encodeURIComponent(bypass)}` : '';
-			return serverRequest(`/Items/${itemId}/Similar?UserId=${userId}&Limit=${limit}&Fields=PrimaryImageAspectRatio,Overview${bypassQuery}`);
-		},
-
-		getMoonfinSimilar: (itemId, limit = 20) => {
-			const userQuery = userId ? `&userId=${encodeURIComponent(userId)}` : '';
-			return serverRequest(`/Moonfin/Items/${itemId}/Similar?limit=${limit}${userQuery}`);
-		},
-
-		getSeasons: (seriesId) =>
-			serverRequest(`/Shows/${seriesId}/Seasons?UserId=${userId}&Fields=Overview,PrimaryImageAspectRatio,ChildCount,SpecialFeatureCount`),
-
-		getEpisodes: (seriesId, seasonId = null) =>
-			serverRequest(`/Shows/${seriesId}/Episodes?UserId=${userId}${seasonId ? `&SeasonId=${seasonId}` : ''}&Fields=Overview,PrimaryImageAspectRatio,MediaSources,MediaStreams,LocationType`),
-
-		getPlaybackInfo: (itemId) =>
-			serverRequest(`/Items/${itemId}/PlaybackInfo?UserId=${userId}`, {timeoutMs: PLAYBACK_TIMEOUT_MS}),
-
-		getLocalTrailers: (itemId) =>
-			serverRequest(`/Items/${itemId}/LocalTrailers?userId=${userId}`),
-
-		getStudioCompanies: (tmdbId, mediaType) =>
-			serverRequest(`/Moonfin/Tmdb/ProductionCompanies?tmdbId=${encodeURIComponent(tmdbId)}&type=${mediaType === 'tv' ? 'tv' : 'movie'}`),
-
-		getTmdbReviews: (tmdbId, mediaType, language) =>
-			serverRequest(`/Moonfin/Tmdb/Reviews?tmdbId=${encodeURIComponent(tmdbId)}&type=${mediaType === 'tv' ? 'tv' : 'movie'}&language=${encodeURIComponent(language || 'en-US')}`),
-
-		getCollectionOrder: (collectionId) =>
-			serverRequest(`/Moonfin/Collections/${collectionId}/Order`),
-
-		saveCollectionOrder: (collectionId, itemIds) =>
-			serverRequest(`/Moonfin/Collections/${collectionId}/Order`, {method: 'POST', body: itemIds}),
-
-		getMyUserRatings: () => serverRequest('/Moonfin/UserRatings/Mine'),
-
-		searchRemoteSubtitles: (itemId, language = 'eng', isPerfectMatch = null) => {
-			const query = isPerfectMatch === null ? '' : `?IsPerfectMatch=${isPerfectMatch}`;
-			return serverRequest(`/Items/${itemId}/RemoteSearch/Subtitles/${encodeURIComponent(language)}${query}`);
-		},
-
-		downloadRemoteSubtitle: (itemId, subtitleId) =>
-			serverRequest(`/Items/${itemId}/RemoteSearch/Subtitles/${encodeURIComponent(subtitleId)}`, {
-				method: 'POST'
-			}),
-
-		logout: () => serverRequest('/Sessions/Logout', {method: 'POST', timeoutMs: LOGOUT_TIMEOUT_MS}),
-
-		reportPlaybackStart: (data) => serverRequest('/Sessions/Playing', {
-			method: 'POST',
-			body: data
-		}),
-
-		reportPlaybackProgress: (data) => serverRequest('/Sessions/Playing/Progress', {
-			method: 'POST',
-			body: data
-		}),
-
-		reportPlaybackStopped: (data) => serverRequest('/Sessions/Playing/Stopped', {
-			method: 'POST',
-			body: data
-		}),
-
-		// The preview URL carries this app's device id whichever server it goes to.
-		stopActiveEncodings: (playSessionId) =>
-			serverRequest(`/Videos/ActiveEncodings?deviceId=${encodeURIComponent(deviceId)}&playSessionId=${encodeURIComponent(playSessionId)}`, {
-				method: 'DELETE'
-			}),
-
-		getOwnSessions: () => serverRequest(`/Sessions?DeviceId=${encodeURIComponent(deviceId)}`, {timeoutMs: OWN_SESSION_TIMEOUT_MS}),
-
-		closeLiveStream: (liveStreamId) => serverRequest(`/LiveStreams/Close?LiveStreamId=${encodeURIComponent(liveStreamId)}`, {
-			method: 'POST'
-		}),
-
-		setFavorite: (itemId, isFavorite) => serverRequest(serverUserRoutes.favorite(itemId), {
-			method: isFavorite ? 'POST' : 'DELETE'
-		}).then(publishUserData(itemId, {IsFavorite: isFavorite})),
-
-		setWatched: (itemId, watched) => serverRequest(serverUserRoutes.played(itemId), {
-			method: watched ? 'POST' : 'DELETE'
-		}).then(publishUserData(itemId, playedUserData(watched))),
-
-		hideFromResume: (itemId) => serverRequest(`${serverUserRoutes.hideFromResume(itemId)}Hide=true`, {method: 'POST'}),
-
-		setPlaybackPosition: (itemId, ticks) => serverRequest(serverUserRoutes.userData(itemId), {
-			method: 'POST',
-			body: {PlaybackPositionTicks: ticks, LastPlayedDate: new Date().toISOString()}
-		}).then(publishUserData(itemId, {PlaybackPositionTicks: ticks})),
-
-		...ratingCallsVia(serverRequest, () => serverTypeOverride),
-
-		getAlbumArtists: (params = {}) => {
-			const merged = {userId: userId, Recursive: 'true'};
-			Object.keys(params).forEach(function (k) { merged[k] = String(params[k]); });
-			return serverRequest(`/Artists/AlbumArtists?${buildQueryString(merged)}`);
-		},
-
-		// Every artist, including ones who only appear on someone else's album.
-		// AlbumArtists is the narrower list of artists credited with an album.
-		getArtists: (params = {}) => {
-			const merged = {userId: userId, Recursive: 'true'};
-			Object.keys(params).forEach(function (k) { merged[k] = String(params[k]); });
-			return serverRequest(`/Artists?${buildQueryString(merged)}`);
-		},
-
-		getAlbumsByArtist: (artistId, limit = 100) =>
-			serverRequest(`${serverUserRoutes.items()}AlbumArtistIds=${artistId}&IncludeItemTypes=MusicAlbum&Recursive=true&SortBy=ProductionYear,SortName&SortOrder=Descending&Limit=${limit}&Fields=PrimaryImageAspectRatio,ProductionYear,OfficialRating`),
-
-		getAlbumTracks: (albumId) =>
-			serverRequest(`${serverUserRoutes.items()}ParentId=${albumId}&IncludeItemTypes=Audio&SortBy=ParentIndexNumber,IndexNumber&SortOrder=Ascending&Fields=MediaSources,MediaStreams`),
-
-		getLyrics: (itemId) =>
-			serverTypeOverride === 'emby' ? Promise.resolve(null) : serverRequest(`/Audio/${itemId}/Lyrics?UserId=${userId}`),
-
-		getArtistItems: (artistId, limit = 50) =>
-			serverRequest(`${serverUserRoutes.items()}ArtistIds=${artistId}&IncludeItemTypes=Audio&Recursive=true&SortBy=Album,ParentIndexNumber,IndexNumber&SortOrder=Ascending&Limit=${limit}&Fields=PrimaryImageAspectRatio,ProductionYear,AlbumArtist`),
-
-		getInstantMix: (itemId, limit = 50) =>
-			serverRequest(`/Items/${itemId}/InstantMix?UserId=${userId}&Limit=${limit}&Fields=PrimaryImageAspectRatio,ProductionYear,AlbumArtist`),
-
-		getPlaylistItems: (playlistId, limit = 300, startIndex = 0, entryIdsOnly = false) =>
-			serverRequest(`/Playlists/${playlistId}/Items?UserId=${userId}&StartIndex=${startIndex}&Limit=${limit}&${entryIdsOnly ? ENTRY_ID_FIELDS : PLAYLIST_ITEM_FIELDS}`),
-
-		movePlaylistItem: (playlistId, itemId, newIndex) =>
-			serverRequest(`/Playlists/${playlistId}/Items/${itemId}/Move/${newIndex}`, {
-				method: 'POST'
-			}),
-
-		getPlaylists: (sortBy = 'SortName', sortOrder = 'Ascending') =>
-			serverRequest(`${serverUserRoutes.items()}IncludeItemTypes=Playlist&Recursive=true&SortBy=${sortBy}&SortOrder=${sortOrder}`),
-
-		createPlaylist: createPlaylistVia(serverRequest, () => serverTypeOverride, () => userId),
-
-		addToPlaylist: (playlistId, itemIds) =>
-			serverRequest(`/Playlists/${playlistId}/Items?Ids=${itemIds.join(',')}`, {
-				method: 'POST'
-			}),
-
-		createCollection: createCollectionVia(serverRequest),
-		addToCollection: collectionItemsVia(serverRequest, 'POST'),
-		removeFromCollection: collectionItemsVia(serverRequest, 'DELETE'),
-
-		removeFromPlaylist: (playlistId, entryIds) =>
-			serverRequest(`/Playlists/${playlistId}/Items?EntryIds=${entryIds.join(',')}`, {
-				method: 'DELETE'
-			}),
-
-		getSpecialFeatures: (itemId) =>
-			serverRequest(serverUserRoutes.extras(itemId, 'SpecialFeatures')),
-
-		getAdditionalParts: (itemId) =>
-			serverRequest(`/Videos/${itemId}/AdditionalParts?UserId=${userId}`),
-
-		getAncestors: (itemId) =>
-			serverRequest(`/Items/${itemId}/Ancestors?UserId=${userId}`),
-
-		getItemCollections: (itemId) =>
-			serverRequest(`/Items/${itemId}/Collections?UserId=${userId}&Fields=ProviderIds`),
-
-		getThemeSongs: (itemId, inheritFromParent = true) =>
-			serverRequest(`/Items/${itemId}/ThemeSongs?UserId=${userId}&InheritFromParent=${inheritFromParent}`),
-
-		getIntros: (itemId) =>
-			serverRequest(serverUserRoutes.extras(itemId, 'Intros')),
-
-		searchRemote: searchRemoteVia(serverRequest),
-
-		applyRemoteSearchResult: applyRemoteSearchResultVia(serverRequest),
-
-		refreshItem: refreshItemVia(serverRequest),
-
-		getRemoteImages: (itemId, imageType) =>
-			serverRequest(`/Items/${itemId}/RemoteImages?Type=${imageType}&IncludeAllLanguages=true`),
-
-		downloadRemoteImage: (itemId, imageType, imageUrl) =>
-			serverRequest(`/Items/${itemId}/RemoteImages/Download?Type=${imageType}&ImageUrl=${encodeURIComponent(imageUrl)}`, {
-				method: 'POST'
-			}),
-
-		deleteItemImage: (itemId, imageType, imageIndex) => {
-			const indexSuffix = imageIndex !== undefined && imageIndex !== null ? `/${imageIndex}` : '';
-			return serverRequest(`/Items/${itemId}/Images/${imageType}${indexSuffix}`, {
-				method: 'DELETE'
-			});
-		},
-
-		getVirtualFolders: () =>
-			serverRequest('/Library/VirtualFolders'),
-
-		checkWriteAccess: () =>
-			serverRequest('/Moonfin/Libraries/CheckWriteAccess'),
-
-		getPublicInfo: () => serverRequest('/System/Info/Public'),
-
-		getServerInfo: () => ({
-			serverUrl: url,
-			accessToken: token,
-			userId: userId
-		})
-	};
 };

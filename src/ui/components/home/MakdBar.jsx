@@ -4,7 +4,6 @@ import { For, Index, Show, createMemo, createSignal, onCleanup, onMount, untrack
 import NewReleaseLabel from './NewReleaseLabel.jsx'
 import RatingsRow from './RatingsRow.jsx'
 import { api } from '../../../services/jellyfinApi.js'
-import { getApiForItem } from '../../../services/connectionPool.js'
 import { isMdblistEnabled, isRatingSourceEnabled, ratingSettingsFor } from '../../../services/mdblistApi.js'
 import { formatPlaybackEndsAt } from '../../../utils/playbackTimeLabels.js'
 import { makdTint, resolveOverlayColor } from '../../../theme/overlayColors.js'
@@ -451,7 +450,7 @@ export default function MakdBar(props) {
     const id = it.Id
     const next = !isFav()
     setFavorites({ ...favorites(), [id]: next })
-    ;(getApiForItem(it) || api).setFavorite(id, next).catch(() => {
+    ;api.setFavorite(id, next).catch(() => {
       setFavorites({ ...favorites(), [id]: !next })
     })
   }

@@ -161,7 +161,6 @@ export default function LivePreview(props) {
       key: row ? row.key : null,
       s: withTried(),
       focusRowId: row ? row.rowId || null : null,
-      hasMultipleServers: !!props.multiServer,
       libraries: store.libraries || [],
       onChange: () => setRoTick(roTick() + 1),
     })

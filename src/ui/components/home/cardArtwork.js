@@ -76,10 +76,8 @@ export const episodeArtwork = (item, serverUrl, imageType, useSeriesArt) => {
 	const posterId = item.SeriesPrimaryImageTag ? item.SeriesId
 		: imageType === 'poster' && item.ParentPrimaryImageTag && item.ParentPrimaryImageItemId;
 	const posterTag = item.SeriesPrimaryImageTag || item.ParentPrimaryImageTag;
-	// Silo hands back no url for a picture it hasn't stored, which counts as no poster.
 	const posterUrl = posterId && getImageUrl(serverUrl, posterId, 'Primary', {tag: posterTag, maxHeight: 300, quality: 80});
 	const seriesPoster = posterUrl ? {url: posterUrl, wide: false} : null;
-	// Silo sends a Continue Watching episode's still as its backdrop, with the season poster as its poster.
 	const still = wide(item.ImageTags?.Primary
 		? getImageUrl(serverUrl, item.Id, 'Primary', {tag: item.ImageTags.Primary, maxWidth: 400, quality: 80})
 		: item.BackdropImageTags?.length > 0

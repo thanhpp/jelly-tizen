@@ -1,4 +1,4 @@
-// The Moonbase plugin decides which libraries hold games and lists them at
+// The the plugin decides which libraries hold games and lists them at
 // /Moonfin/Games/Libraries, so that list is cached here and is the authority. Until it loads, or on
 // a server without the plugin, a Mixed Content library is matched by name the way the plugin's own
 // auto-detect does.

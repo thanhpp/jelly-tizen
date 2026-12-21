@@ -11,7 +11,7 @@ const STUBS = {
     'export const createApiForServer = () => ({}); export const getApiKey = () => "key"; export const getServerType = () => "jellyfin"; export const getServerUrl = () => "http://jf"; export const getTokenParam = () => ""',
   'services/seerrApi.js': 'export const moonfinPing = (...a) => globalThis.__ping(...a); export const getImageUrl = (path, size) => `${size}${path}`',
   'services/externalRowsApi.js': 'export const fetchTmdbDetails = (...a) => globalThis.__fetch(...a)',
-  'services/moonbaseEndpoint.js': 'export const knownPlexMoonbase = () => null; export const knownSiloMoonbase = () => null; export const moonbaseAssetUrl = () => ""',
+  'services/serverPlugin.js': 'export const pluginAssetUrl = () => ""',
   'utils/perfTier.js': 'export const getPerfTier = () => "high"',
 }
 registerHooks({

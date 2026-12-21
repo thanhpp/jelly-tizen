@@ -1,4 +1,3 @@
-import * as connectionPool from './connectionPool';
 import {shuffled} from '../utils/shuffled';
 import {TYPES, clientFits, exactCount, isSet, nextRelax, queryFor} from './shufflePick.js';
 
@@ -31,26 +30,18 @@ const countQuery = (type, parentId) => ({
 });
 
 // Movies and shows the viewer can reach, for the first question's hints. Null where a server can't say.
-export const fetchTypeCounts = async ({api, unifiedMode}) => {
-	const count = async (type) => {
-		if (!unifiedMode) return totalOf(await api.getItems(countQuery(type)).catch(() => null));
-		const answers = await connectionPool.executeAll((poolApi) => poolApi.getItems(countQuery(type)));
-		const totals = answers.map(totalOf).filter((n) => n != null);
-		return totals.length ? totals.reduce((sum, n) => sum + n, 0) : null;
-	};
+export const fetchTypeCounts = async ({api}) => {
+	const count = async (type) => totalOf(await api.getItems(countQuery(type)).catch(() => null));
 	const [movie, show] = await Promise.all([count('movie'), count('show')]);
 	return {movie, show, either: movie != null && show != null ? movie + show : null};
 };
 
 // Every library that can hold movies or shows, counted once for what it can hold: `_movies` and `_shows`
-// (null when its server wouldn't say), `_mixed` for one that holds both, and the server's name on it
-// when several servers are read together. librariesFor picks the ones for a type.
-export const fetchPickLibraries = async ({api, unifiedMode}) => {
-	const all = unifiedMode
-		? await connectionPool.getLibrariesFromAllServers()
-		: ((await api.getLibraries()) || {}).Items || [];
+// (null when the server wouldn't say) and `_mixed` for one that holds both. librariesFor picks the ones for a type.
+export const fetchPickLibraries = async ({api}) => {
+	const all = ((await api.getLibraries()) || {}).Items || [];
 	const counted = await Promise.all(all.filter(isCandidate).map(async (library) => {
-		const libraryApi = connectionPool.getApiForItem(library) || api;
+		const libraryApi = api;
 		const collectionType = typeOfLibrary(library);
 		const mixed = MIXED_LIBRARY_TYPES.has(collectionType);
 		const count = (type) => libraryApi.getItems(countQuery(type, library.Id)).then(totalOf, () => null);
@@ -59,41 +50,23 @@ export const fetchPickLibraries = async ({api, unifiedMode}) => {
 			mixed || collectionType === 'tvshows' ? count('show') : 0
 		]);
 		if (movies === 0 && shows === 0) return null;
-		return {...library, _movies: movies, _shows: shows, _mixed: mixed, _shuffleLabel: unifiedMode ? `${library.Name} (${library._serverName})` : library.Name};
+		return {...library, _movies: movies, _shows: shows, _mixed: mixed, _shuffleLabel: library.Name};
 	}));
 	return counted.filter(Boolean);
 };
 
-// One random batch for the answers, as {items, total, fetched}. A picked library is read on its own server.
-const fetchBatch = async ({api, unifiedMode, a, skip, library, fields}) => {
+// One random batch for the answers, as {items, total, fetched}.
+const fetchBatch = async ({api, a, skip, fields}) => {
 	const q = queryFor(a, skip, fields);
-	if (!unifiedMode) {
-		const result = (await api.getItems(q)) || {};
-		const items = result.Items || [];
-		return {items, total: totalOf(result) ?? items.length, fetched: items.length};
-	}
-	let total = 0;
-	let fetched = 0;
-	const items = await connectionPool.executeAll(async (poolApi, server) => {
-		if (q.ParentId && library && server.serverId !== library._serverId) return [];
-		const result = (await poolApi.getItems(q)) || {};
-		const list = result.Items || [];
-		fetched += list.length;
-		total += totalOf(result) ?? list.length;
-		return list;
-	}, {shuffle: true, dedupe: 'provider'});
-	return {items, total, fetched};
+	const result = (await api.getItems(q)) || {};
+	const items = result.Items || [];
+	return {items, total: totalOf(result) ?? items.length, fetched: items.length};
 };
 
-export const fetchGenreNames = async ({api, unifiedMode, a, library}) => {
+export const fetchGenreNames = async ({api, a, library}) => {
 	const types = TYPES[a.type] || TYPES.either;
 	const libraryId = library ? library.Id : null;
-	const list = !unifiedMode
-		? ((await api.getGenres(libraryId, types)) || {}).Items || []
-		: await connectionPool.executeAll(async (poolApi, server) => {
-			if (library && server.serverId !== library._serverId) return [];
-			return ((await poolApi.getGenres(libraryId, types)) || {}).Items || [];
-		}, {dedupe: 'Name'});
+	const list = ((await api.getGenres(libraryId, types)) || {}).Items || [];
 	const names = [];
 	list.forEach((genre) => {
 		const name = genre && genre.Name;
@@ -103,8 +76,8 @@ export const fetchGenreNames = async ({api, unifiedMode, a, library}) => {
 };
 
 // A random sample for the type and library to draw the genre tiles with.
-export const fetchGenreSample = ({api, unifiedMode, a, library}) =>
-	fetchBatch({api, unifiedMode, a: {type: a.type, library: a.library}, skip: {}, library, fields: ART_FIELDS})
+export const fetchGenreSample = ({api, a}) =>
+	fetchBatch({api, a: {type: a.type, library: a.library}, skip: {}, fields: ART_FIELDS})
 		.then((batch) => batch.items.filter((it) => it.BackdropImageTags && it.BackdropImageTags.length), () => []);
 
 // Each genre with a title from it, preferring one no other tile has taken yet.
@@ -121,14 +94,13 @@ export const genreTiles = (names, sample) => {
 };
 
 // The ids of the shows the viewer is partway through: those in Next Up and those with an episode to resume
-// (Silo's Next Up can be empty while its continue watching holds the episode). A list that fails counts as empty.
-const fetchNextUpShows = async ({api, unifiedMode}) => {
+// A list that fails counts as empty.
+const fetchNextUpShows = async ({api}) => {
 	const items = (result) => (result && result.Items) || [];
-	const read = (poolApi) => Promise.all([
-		poolApi.getNextUp(100).then(items, () => []),
-		poolApi.getResumeItems(100).then(items, () => [])
+	const list = await Promise.all([
+		api.getNextUp(100).then(items, () => []),
+		api.getResumeItems(100).then(items, () => [])
 	]).then((lists) => lists[0].concat(lists[1]));
-	const list = unifiedMode ? await connectionPool.executeAll(read) : await read(api);
 	const ids = {};
 	list.forEach((it) => {
 		if (it && it.SeriesId) ids[it.SeriesId] = true;
@@ -138,16 +110,16 @@ const fetchNextUpShows = async ({api, unifiedMode}) => {
 
 // The pick for the answers: matches in random order, how many there are when that's certain, and the
 // answers dropped to find any. Answers drop one at a time until something matches or none are left.
-export const fetchPick = async ({api, unifiedMode, a, library}) => {
+export const fetchPick = async ({api, a}) => {
 	const skip = {};
 	const relaxed = [];
-	const nextUp = isSet(a.progress) ? fetchNextUpShows({api, unifiedMode}) : Promise.resolve(null);
+	const nextUp = isSet(a.progress) ? fetchNextUpShows({api}) : Promise.resolve(null);
 	for (;;) {
-		const [batch, shows] = await Promise.all([fetchBatch({api, unifiedMode, a, skip, library, fields: PICK_FIELDS}), nextUp]);
+		const [batch, shows] = await Promise.all([fetchBatch({api, a, skip, fields: PICK_FIELDS}), nextUp]);
 		const matches = batch.items.filter((it) => clientFits(it, a, skip, shows));
 		const k = matches.length ? null : nextRelax(a, skip);
 		const started = !skip.progress && a.progress === 'started';
-		if (!k) return {matches: started ? shuffled(matches) : matches, count: exactCount(a, skip, batch, matches.length, unifiedMode), relaxed};
+		if (!k) return {matches: started ? shuffled(matches) : matches, count: exactCount(a, skip, batch, matches.length), relaxed};
 		skip[k] = true;
 		relaxed.push(k);
 	}

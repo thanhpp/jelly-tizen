@@ -22,15 +22,8 @@ import { getStore } from '../../state/store.js'
 import { router } from '../../app/router.js'
 import { isInside } from '../../app/PageStack.jsx'
 import { activeElement } from '@solidtv/solid'
-import { api, createApiForServer, getServerType, getServerUrl } from '../../services/jellyfinApi.js'
-import * as connectionPool from '../../services/connectionPool.js'
+import { api, getServerType, getServerUrl } from '../../services/jellyfinApi.js'
 import { detailsData, findLibrary } from '../../state/libraryRoutes.js'
-import {
-  PreferredCopies, copyKey, foldCopies, indexCopies, joinIndexedCopies, mergeFacetValues, mergedLibraryName, mergedLibraryType,
-  mergedSearchText, mergedSortComparator, serverCountOf, titleMatchKeys,
-} from '../../utils/mergedCopies.js'
-import { createMergedReaders, mergedReadersDrained, takeMergedPage } from '../../utils/mergedBrowse.js'
-import { readSharedTitles, readsEveryTitle } from '../../services/mergedTitleReads.js'
 import { getFromStorage, saveToStorage } from '../../services/storage.js'
 import { withoutBlockedItems } from '../../services/parentalControls.js'
 import * as userDataSync from '../../services/userDataSync.js'
@@ -66,11 +59,6 @@ const PAGE = 150
 const FIELDS = 'SortName,OriginalTitle,ProductionYear,ImageTags,OfficialRating,CommunityRating,CriticRating,RunTimeTicks,ProviderIds,UserData,Genres,Studios'
 const FOLDER_FIELDS = 'PrimaryImageAspectRatio,SortName,OriginalTitle,Path,ChildCount,MediaSourceCount,ProductionYear,ImageTags,OfficialRating,CommunityRating,CriticRating,RunTimeTicks,UserData'
 const FOCUS_SETTLE_MS = 150
-// A merged library orders the servers' pages by the dates the sort reads and searches the original titles.
-const MERGED_FIELDS = ',DateCreated,DateLastMediaAdded,PremiereDate'
-// How long the first page of a merged library waits on the signed-in server's titles before showing without them, so
-// a slow read never holds the grid back. The copies still find their cards, only which server's copy leads may differ.
-const PREFERRED_WAIT_MS = 1500
 const GRID_INSET = 174
 // The music grid's title for what it shows. Playlists and genres keep the library's name.
 const MUSIC_TITLES = { albums: 'Albums', albumArtists: 'Album Artists', artists: 'Artists', songs: 'Songs' }
@@ -130,8 +118,6 @@ export default function Library(props) {
     landed: false,
     group: null,
     rowFocus: 0,
-    preferred: null,
-    copyIndex: null,
     refocus: null,
   }
   let chromeRef = null
@@ -161,18 +147,12 @@ export default function Library(props) {
   const setup = async () => {
     const libId = props.libraryId || props.id
     const known = libId && libId !== 'all' ? findLibrary(store.libraries, libId, props.library) : null
-    // A library from another server (a genre or studio browsed there, or one the nav lists) reads through that server.
     const src = props.library || known
-    my.api = src && src._serverUrl && src._serverAccessToken
-      ? createApiForServer(src._serverUrl, src._serverAccessToken, src._serverUserId, src._serverType)
-      : api
-    my.server = (src && src._serverUrl) || getServerUrl()
-    my.serverType = (src && src._serverType) || getServerType()
-    // A merged library reads every server's libraries of its type as one.
-    my.merged = (src && src._mergedType) || mergedLibraryType(libId)
+    my.api = api
+    my.server = getServerUrl()
+    my.serverType = getServerType()
     try {
-      const merged = my.merged ? { Id: libId, Name: mergedLibraryName(my.merged), CollectionType: my.merged, _mergedType: my.merged } : null
-      my.lib = known || merged || (src && src.Id ? src : null) || (libId && libId !== 'all' ? await my.api.getItem(libId) : null)
+      my.lib = known || (src && src.Id ? src : null) || (libId && libId !== 'all' ? await my.api.getItem(libId) : null)
       my.genre = props.genreName || (props.genreId ? (await my.api.getItem(props.genreId)).Name : '')
     } catch (e) {
       console.error('[library] setup failed', e)
@@ -226,15 +206,14 @@ export default function Library(props) {
     const isPlaylist = ct === 'playlists'
     const mixed = !!lib && (!ct || ct === 'folders')
     const homeVideos = ct === 'homevideos'
-    const canFolderView = !!lib && !my.filterMode && !my.musicView && !my.merged
+    const canFolderView = !!lib && !my.filterMode && !my.musicView
     const fv = my.folderViewStored
     const isFolderView = canFolderView && (fv === 'on' || (fv !== 'off' && (mixed || homeVideos)))
-    const plex = my.serverType === 'plex'
     const music = !!my.musicView
     const songs = my.musicContent === 'songs'
     const sortKeys = librarySortKeys({
       songs, music, series: isSeries, books: false, folders: isFolderView,
-      movieOrSeries: isMovie || isSeries, myRating: !!s.useMoonfinPlugin && !plex && !my.merged, plex,
+      movieOrSeries: isMovie || isSeries, myRating: !!s.useMoonfinPlugin,
     })
     const sortKey = sortKeys.indexOf(my.sortKeyStored) >= 0 ? my.sortKeyStored : isFolderView ? 'FoldersFirst' : 'SortName'
     const ascending = savedSortOrder(my.sortOrder, sortKey) !== 'Descending'
@@ -245,7 +224,7 @@ export default function Library(props) {
     const groupedActive = (canGroup && groupBy !== 'none') || playlistGrouped
     const style = s.libraryStyle === 'modern' || s.libraryStyle === 'docked' ? s.libraryStyle : 'classic'
     my.f = {
-      s, lib, ct, music, songs, isMovie, isSeries, isPlaylist, mixed, homeVideos, canFolderView, isFolderView, plex, sortKeys, sortKey,
+      s, lib, ct, music, songs, isMovie, isSeries, isPlaylist, mixed, homeVideos, canFolderView, isFolderView, sortKeys, sortKey,
       ascending, canGroup, groupBy, groupingOn, playlistGrouped, groupedActive, style,
       showAlphabet: s.showAlphabeticalFilters === true,
       showLetters: s.showAlphabeticalFilters === true && !groupedActive && alphabetApplies({ sortKey, music, songs }),
@@ -324,7 +303,7 @@ export default function Library(props) {
       const node = row && rowRefs[row.key]
       if (node && isInside(at, node)) card = node.current()
     }
-    return card && card.raw ? copyKey(card.raw) : null
+    return card && card.raw ? card.raw.Id : null
   }
   // Focus stays on its title when cards ahead of it are taken down, and follows a card folded into another to that one.
   const refocus = () => {
@@ -333,7 +312,7 @@ export default function Library(props) {
     my.refocus = null
     if (grid) {
       const items = my.shownItems || []
-      const index = items.findIndex((it) => copyKey(it) === key)
+      const index = items.findIndex((it) => it.Id === key)
       if (index < 0) return
       grid.focusIndex(index)
       showFocused(items[index])
@@ -349,7 +328,7 @@ export default function Library(props) {
     if (rows[my.rowFocus]) order.unshift(my.rowFocus)
     for (let n = 0; n < order.length; n++) {
       const r = order[n]
-      const index = rows[r].items.findIndex((c) => c.raw && copyKey(c.raw) === key)
+      const index = rows[r].items.findIndex((c) => c.raw && c.raw.Id === key)
       const node = rowRefs[rows[r].key]
       if (index < 0 || !node) continue
       my.zone = 'rows'
@@ -431,7 +410,7 @@ export default function Library(props) {
     if (content && content.key === 'playlists') delete params.ParentId
     const own = !!content && ['albumArtists', 'artists', 'genres'].indexOf(content.key) >= 0
     const paging = libraryPaging({
-      serverType: my.serverType, merged: !!my.merged, own, sortKey: f.sortKey, collapsed: params.CollapseBoxSetItems === true,
+      own, sortKey: f.sortKey, collapsed: params.CollapseBoxSetItems === true,
       walk: !!walk, fetched: start,
     })
     if (paging) {
@@ -440,7 +419,7 @@ export default function Library(props) {
     }
     // Everything the viewer rated loads as one page, since the plugin serves ids and scores
     // rather than a sorted stream. With the plugin out of reach the name sort stands in.
-    const rated = !own && !my.merged && f.sortKey === 'MyRating' && start === 0 && my.api.getMyUserRatings
+    const rated = !own && f.sortKey === 'MyRating' && start === 0 && my.api.getMyUserRatings
       ? await my.api.getMyUserRatings().then((r) => orderByMyRating(r && r.Items, f.ascending)).catch(() => null)
       : null
     if (rated) {
@@ -467,8 +446,6 @@ export default function Library(props) {
         ...(status.length ? { Filters: status.join(',') } : {}),
       }
       res = await (content.key === 'albumArtists' ? my.api.getAlbumArtists(artistParams) : my.api.getArtists(artistParams))
-    } else if (my.merged) {
-      res = await fetchMergedPage(start, params, gen)
     } else {
       res = await my.api.getItems(params)
     }
@@ -484,158 +461,9 @@ export default function Library(props) {
     if (!paging || !paging.skipCount) my.total = (res && res.TotalRecordCount) || 0
     take(page)
   }
-  // The server libraries a merged library spans. A lookup some server missed is made again on the
-  // next load.
-  const mergedSources = async () => {
-    const cur = my.mergedLookup
-    if (cur && cur.complete && cur.sources) return cur.sources
-    const { sources, complete } = await connectionPool.getMergedLibrarySources(my.merged)
-    if (!sources.length) {
-      if (cur && cur.sources) return cur.sources
-      throw new Error(`No server answered for ${my.merged}`)
-    }
-    my.mergedLookup = { sources, complete }
-    my.serverTypes = sources.map((source) => source.server._serverType || 'jellyfin')
-    return sources
-  }
-  // Every title the first server of a merged library holds, which is the signed-in one whenever it has this library.
-  const readPreferredCopies = async (sources, params) => {
-    const serverId = sources[0].server._serverId
-    const own = sources.filter((source) => source.server._serverId === serverId)
-    if (own.length === sources.length) return null
-    try {
-      const read = await Promise.all(own.map((source) => readSharedTitles(source, params)))
-      return new PreferredCopies(serverId, new Set(read.flat().flatMap(titleMatchKeys)))
-    } catch (e) {
-      // Without the list, the first copy shown keeps the card.
-      return null
-    }
-  }
-  // Every server's titles by match key. A server that doesn't answer is left out of it, and its copies come up as
-  // paging reaches them, the way they would without the index.
-  const readTitleIndex = async (sources, params) => {
-    const read = await Promise.all(sources.map((source) => readSharedTitles(source, params).catch(() => null)))
-    return indexCopies(read.filter(Boolean).flat())
-  }
-  // Gives the cards already up the copies the index holds for them, once it's in. The copies go to the card the fold
-  // holds for the title, which every key of it leads to.
-  const joinIndexed = (index) => {
-    const isShown = (copy) => !!my.rendered[copyKey(copy)]
-    let grown = false
-    my.items.forEach((card) => {
-      const holder = titleMatchKeys(card).map((key) => my.holders.get(key)).find(Boolean) || card
-      if (joinIndexedCopies(holder, index, my.holders, isShown)) grown = true
-    })
-    // A card that took on a copy draws again with its server count.
-    if (grown) redraw()
-  }
-  // The next page of a merged library, read from every server and merged in the sort's order.
-  const fetchMergedPage = async (start, params, gen) => {
-    // A later page keeps reading the servers the first one did. A server that answers again only joins on the next
-    // load, since the readers already paging can't take it on partway.
-    const sources = start > 0 && my.mergedLookup ? my.mergedLookup.sources : await mergedSources()
-    // A newer load started while the sources were looked up, and the paging state is now its own.
-    if (gen !== my.gen) return { Items: [], TotalRecordCount: 0 }
-    if (start === 0) {
-      my.readers = createMergedReaders(sources)
-      my.holders = new Map()
-      my.rendered = {}
-      my.preferred = null
-      my.copyIndex = null
-    }
-    // Held here, since a reload swaps in new readers while this one waits.
-    const readers = my.readers
-    const isCurrent = () => readers === my.readers && gen === my.gen
-    // An old TV skips the reads of every title, and copies fold as paging reaches them.
-    const readsTitles = start === 0 && readsEveryTitle()
-    if (readsTitles) {
-      // In the background, so the first page shows as soon as it's read. The cards already up learn of their copies
-      // once it's in.
-      readTitleIndex(sources, params).then((index) => {
-        // Another load, of this library or another one, took over while the index was read.
-        if (!isCurrent()) return
-        my.copyIndex = index
-        joinIndexed(index)
-      }, () => {})
-    }
-    // Other servers' copies are held back for the signed-in server's own card, except while a filter is on, since
-    // that server's copy could be filtered out.
-    const preferred = readsTitles && !hasActiveFilters(my.filters) ? readPreferredCopies(sources, params) : null
-    const shared = { ...params, Fields: params.Fields + MERGED_FIELDS }
-    delete shared.ParentId
-    const compare = mergedSortComparator(params.SortBy, params.SortOrder === 'Descending')
-    const result = await takeMergedPage(readers, params.Limit || PAGE, compare, (source, from, limit) => (
-      source.api.getItems({ ...shared, ParentId: source.libraryId, StartIndex: from, Limit: limit })
-    ))
-    if (preferred) {
-      // Given a moment, not waited on: a slow read lets the first page show, and its copies still fold together.
-      const TOO_SLOW = {}
-      let timer = null
-      const late = new Promise((resolve) => {
-        timer = setTimeout(() => resolve(TOO_SLOW), PREFERRED_WAIT_MS)
-      })
-      const copies = await Promise.race([preferred, late])
-      clearTimeout(timer)
-      if (copies !== TOO_SLOW) {
-        if (isCurrent()) my.preferred = copies
-      } else {
-        // The pages after it hold copies back for the signed-in server's card once its titles are in.
-        preferred.then((arrived) => {
-          if (isCurrent()) my.preferred = arrived
-        }, () => {})
-      }
-    }
-    return result
-  }
-  // A merged page: a copy joins the card already shown for its title, and a card an item shows to be
-  // the same title as another is folded into it and taken down. Both count as dropped rows.
-  const takeMerged = (page) => {
-    const allowed = withoutBlockedItems(page)
-    const fresh = allowed.filter((it) => {
-      const k = copyKey(it)
-      if (my.rendered[k]) return false
-      my.rendered[k] = true
-      return true
-    })
-    const absorbed = []
-    const focusedKey = focusedTitle()
-    const noteFold = (holder, card) => {
-      if (!card) return
-      absorbed.push(card)
-      // Focus follows the card it's on, or the one it already moved to, through every fold to the card left.
-      const cardKey = copyKey(card)
-      if (focusedKey && (cardKey === focusedKey || cardKey === my.refocus)) my.refocus = copyKey(holder)
-    }
-    let shown = foldCopies(fresh, my.holders, my.preferred, noteFold)
-    // A copy waiting for a card that never came, such as one hidden from this user, gets its own card once the list
-    // runs out.
-    if (my.preferred && mergedReadersDrained(my.readers)) {
-      shown = shown.concat(foldCopies(my.preferred.takeAllWaiting(), my.holders, null, noteFold))
-    }
-    let takenDown = 0
-    if (absorbed.length) {
-      // The grid keeps focus by position, so a card taken down ahead of the focused one would slide focus onto the next
-      // title. Focus goes back to its own card, by key, once the list has changed.
-      if (focusedKey && !my.refocus) my.refocus = focusedKey
-      shown = shown.filter((it) => absorbed.indexOf(it) < 0)
-      const before = my.items.length
-      my.items = my.items.filter((it) => absorbed.indexOf(it) < 0)
-      takenDown = before - my.items.length
-    }
-    // The index, once in, gives each new card the copies paging hasn't reached.
-    if (my.copyIndex) {
-      const isShown = (copy) => !!my.rendered[copyKey(copy)]
-      shown.forEach((card) => joinIndexedCopies(card, my.copyIndex, my.holders, isShown))
-    }
-    my.blocked += page.length - shown.length + takenDown
-    my.items.push(...shown)
-    // A page that only held copies leaves nothing new to scroll to, so the next one is read now.
-    if (!shown.length && page.length) later(() => loadPage(), 0)
-  }
   // Adds a fetched page, less what the ratings filter drops, and anything a random sort sent twice.
   const take = (page) => {
-    if (my.merged) takeMerged(page)
-    else takePlain(page)
+    takePlain(page)
     if (my.f.playlistGrouped || my.playlistTypes.length < PLAYLIST_CATEGORIES.length) resolvePlaylists()
     if (props.onLibraryItems) props.onLibraryItems({ items: my.items, loaded: my.fetched, total: my.total })
   }
@@ -671,14 +499,8 @@ export default function Library(props) {
   }
   const loadFacets = async () => {
     try {
-      // A merged library offers the values every server's library holds.
       const group = !!settings.get('groupItemsIntoCollections')
-      const values = my.merged
-        ? mergeFacetValues(await Promise.all((await mergedSources()).map((source) => (
-          source.api.getQueryFilters ? source.api.getQueryFilters(source.libraryId, itemTypesFor(my.lib, group)).catch(() => null) : null
-        ))))
-        : await my.api.getQueryFilters(my.parentId, itemTypesFor(my.lib, group))
-      my.facets = values
+      my.facets = await my.api.getQueryFilters(my.parentId, itemTypesFor(my.lib, group))
       if (st.panel === 'sort') openPanel('sort', true)
     } catch (e) {
       my.facets = null
@@ -703,8 +525,8 @@ export default function Library(props) {
     let list = userDataSync.applyAll(my.held && !my.items.length ? my.held : my.items)
     const q = foldForSearch(my.query.trim())
     // A card answers to its name as well as its sort name, which Jellyfin romanizes for Korean
-    // and Chinese titles. A merged card also answers to each copy's title and the original title they share.
-    if (q) list = list.filter((it) => foldForSearch(my.merged ? mergedSearchText(it) : `${it.Name || ''}\n${it.SortName || ''}\n${it.OriginalTitle || ''}`).indexOf(q) >= 0)
+    // and Chinese titles.
+    if (q) list = list.filter((it) => foldForSearch(`${it.Name || ''}\n${it.SortName || ''}\n${it.OriginalTitle || ''}`).indexOf(q) >= 0)
     if (f.isPlaylist && my.playlistTypes.length < PLAYLIST_CATEGORIES.length) {
       list = list.filter((it) => it.Type !== 'Playlist' || my.playlistTypes.indexOf(playlistCategory(it, my.categories)) >= 0)
     }
@@ -774,12 +596,10 @@ export default function Library(props) {
     }
     if (!built.has(row)) built.set(row, new WeakMap())
     const cache = built.get(row)
-    const servers = my.merged ? serverCountOf(it) : 0
     const had = cache.get(it)
-    const same = had && had.servers === servers
-    if (same && had.card.idx === i) return had.card
-    const card = build(same ? had.card : null)
-    cache.set(it, { card, servers })
+    if (had && had.card.idx === i) return had.card
+    const card = build(had ? had.card : null)
+    cache.set(it, { card })
     return card
   }
   const isFolder = (it) => my.f.isFolderView && it.IsFolder && FOLDER_DETAIL_TYPES.indexOf(it.Type) < 0
@@ -790,7 +610,7 @@ export default function Library(props) {
     // Double spaces in the subtitle fold into one, and both lines cut mid-word.
     const subtitle = f.showText ? fitText((cardSubtitle(it, folder, f.detailed) || '').replace(/\s+/g, ' '), 17, 'regular', cardW) : ''
     const title = fitText(formatInlineTitle(it.Name || '', it.OriginalTitle, f.originalTitleMode), 19, 'bold', cardW)
-    const server = it._serverUrl || my.server
+    const server = my.server
     let id = getPrimaryImageId(it)
     let type = 'Primary'
     if (f.imageType === 'thumbnail' && it.ImageTags && it.ImageTags.Thumb) {
@@ -820,7 +640,6 @@ export default function Library(props) {
       played: !!ud.Played,
       clip,
       clipW: clip == null ? 0 : 6 + 18 + (clip ? 2 + textWidth(clip, 17, 'bold') + 3 : 0) + 6,
-      servers: my.merged ? serverCountOf(it) : 0,
       raw: it,
     }
   }
@@ -1053,7 +872,7 @@ export default function Library(props) {
     const parent = item && item.ParentBackdropImageTags && item.ParentBackdropImageTags.length
     const id = own ? item.Id : parent ? item.ParentBackdropItemId : null
     const tag = own ? item.BackdropImageTags[0] : parent ? item.ParentBackdropImageTags[0] : null
-    st.backdrop = id ? getImageUrl(item._serverUrl || my.server, id, 'Backdrop', { maxWidth: 1920, quality: 80, tag }) : ''
+    st.backdrop = id ? getImageUrl(my.server, id, 'Backdrop', { maxWidth: 1920, quality: 80, tag }) : ''
   }
 
   // How many photos and videos the open folder holds, so the viewer shows an exact total before the
@@ -1177,12 +996,11 @@ export default function Library(props) {
     }
     if (which === 'group') return groupPanelRows(f.groupBy)
     const libs = my.genreLibraries || []
-    // A merged library only offers a filter every server can apply.
-    const serverTypes = my.merged && my.serverTypes ? my.serverTypes : [my.serverType || 'jellyfin']
+    const serverTypes = [my.serverType || 'jellyfin']
     return sortPanelRows({
       showAlphabet: f.showAlphabet, canFolderView: f.canFolderView, isFolderView: f.isFolderView, sortKeys: f.sortKeys,
       sortKey: f.sortKey, ascending: f.ascending, filters: my.filters, books: false, series: f.isSeries, music: f.music, musicContent: my.musicContent,
-      video: !f.isPlaylist && !f.music, onPlex: serverTypes.indexOf('plex') >= 0, serverTypes, facets: my.facets,
+      video: !f.isPlaylist && !f.music, serverTypes, facets: my.facets,
       genreMode: !!my.genre, openedGenre: my.musicGenre || null, genreLibraries: libs, parentId: my.parentId,
       genreLibraryName: (libs.find((l) => l.Id === my.parentId) || {}).Name || null,
       open: my.open, facetLimit: my.facetLimit, facetQuery: my.facetQuery, hasFilters: hasActiveFilters(my.filters),

@@ -15,7 +15,6 @@ import { reactive } from '../../state/reactive.js'
 import { router } from '../../app/router.js'
 import { focusNav } from '../../app/focus.js'
 import { api, getServerUrl } from '../../services/jellyfinApi.js'
-import * as connectionPool from '../../services/connectionPool.js'
 import { getActiveParentalFilter } from '../../services/parentalControls.js'
 import { withoutBlocked } from '../../utils/parentalFilter.js'
 import { BATCH, createSparse, isRangeLoaded, missingBatches, placePage, unloadDistant } from './sparsePages.js'
@@ -105,20 +104,7 @@ export default function GenreBrowse(props) {
     else if (my.letter) p.NameStartsWith = my.letter
     return p
   }
-  // A genre merged across servers asks every server, and one from another server asks that one.
-  const fetchItems = async (p) => {
-    const g = my.genreObj
-    if (g && g._unifiedGenre) return connectionPool.getGenreItemsFromAllServers(p)
-    if (g && g._serverUrl) {
-      const r = await connectionPool.getApiForItem(g).getItems(p)
-      const tag = {
-        _serverUrl: g._serverUrl, _serverType: g._serverType, _serverAccessToken: g._serverAccessToken,
-        _serverUserId: g._serverUserId, _serverName: g._serverName, _serverId: g._serverId,
-      }
-      return { ...r, Items: ((r && r.Items) || []).map((it) => ({ ...it, ...tag })) }
-    }
-    return api.getItems(p)
-  }
+  const fetchItems = (p) => api.getItems(p)
   const loadItems = async (start, reset) => {
     if (!my.genre) return
     const s = my.sparse
@@ -150,7 +136,7 @@ export default function GenreBrowse(props) {
       if (reset && !my.backdropSet && !settings.get('hideBackdropsInLibraries')) {
         const first = shown.find((it) => getBackdropId(it))
         if (first) {
-          st.backdrop = getImageUrl(first._serverUrl || getServerUrl(), getBackdropId(first), 'Backdrop', { maxWidth: 1920, quality: 100 })
+          st.backdrop = getImageUrl(getServerUrl(), getBackdropId(first), 'Backdrop', { maxWidth: 1920, quality: 100 })
           my.backdropSet = true
         }
       }
@@ -190,7 +176,7 @@ export default function GenreBrowse(props) {
     const title = fitText(it.Name || '', 16, 'medium', 171)
     const year = it.ProductionYear ? String(it.ProductionYear) : ''
     return {
-      key: it.Id + '-' + i, idx: i, image: id ? getImageUrl(it._serverUrl || getServerUrl(), id, 'Primary', { maxHeight: 300, quality: 80 }) : '',
+      key: it.Id + '-' + i, idx: i, image: id ? getImageUrl(getServerUrl(), id, 'Primary', { maxHeight: 300, quality: 80 }) : '',
       icon: 'lib_movie', title, titleFont: fontFor(title, 'medium'), subtitle: year, subtitleFont: uiFont(),
       fav: false, played: !!(it.UserData && it.UserData.Played), clip: null, raw: it,
     }
@@ -288,7 +274,7 @@ export default function GenreBrowse(props) {
     if (!id || settings.get('hideBackdropsInLibraries')) return
     clearTimeout(backdropTimer)
     backdropTimer = setTimeout(() => {
-      st.backdrop = getImageUrl(it._serverUrl || getServerUrl(), id, 'Backdrop', { maxWidth: 1280, quality: 80 })
+      st.backdrop = getImageUrl(getServerUrl(), id, 'Backdrop', { maxWidth: 1280, quality: 80 })
     }, 300)
   }
   const onGridSelect = (card) => {

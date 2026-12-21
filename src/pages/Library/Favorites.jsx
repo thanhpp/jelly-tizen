@@ -14,7 +14,6 @@ import { virtualGridLayout } from '../../ui/components/library/tileGridMath.js'
 import { focusMs, slideMs } from '../../ui/components/library/motion.js'
 import { fontsReady, textWidth } from '../../ui/components/library/measure.js'
 import { goHome } from '../../ui/components/library/goHome.js'
-import { unifiedMode } from '../../ui/components/library/multiServer.js'
 import { fontFor, uiFont } from '../../ui/text.js'
 import { rgba, theme, themeColorKey } from '../../ui/theme.js'
 import { legacy } from '../../ui/tier.js'
@@ -22,8 +21,7 @@ import { reactive } from '../../state/reactive.js'
 import { getStore } from '../../state/store.js'
 import { router } from '../../app/router.js'
 import { menuHold } from '../../ui/components/modals/menuHold.js'
-import { api, getServerType, getServerUrl } from '../../services/jellyfinApi.js'
-import * as connectionPool from '../../services/connectionPool.js'
+import { api, getServerUrl } from '../../services/jellyfinApi.js'
 import { getActiveParentalFilter, withoutBlockedItems } from '../../services/parentalControls.js'
 import { getMovie, getTv, getWatchlist } from '../../services/seerrApi.js'
 import { checkSeerr } from '../../state/seerr.js'
@@ -37,7 +35,7 @@ import { getBackdropId, getImageUrl } from '../../utils/helpers.js'
 import { showsWatchedCheck } from '../../utils/playedState.js'
 import { GRID_DIRECTIONS, IMAGE_SIZES, IMAGE_TYPES, LETTERS, capitalize, cycleValue, filterByStartLetter } from '../../utils/gridChrome.js'
 import {
-  ALL_FAVORITE_TABS, FAVORITE_TABS, FAVORITE_TAB_FIELDS, FAVORITE_TAB_PAGE_SIZE, FAVORITE_TAB_TYPES, WATCHLIST_TAB, bucketByTab,
+  ALL_FAVORITE_TABS, FAVORITE_TABS, FAVORITE_TAB_FIELDS, FAVORITE_TAB_PAGE_SIZE, FAVORITE_TAB_TYPES, WATCHLIST_TAB,
   cardMetrics, currentCard, favoriteCardImage, swapRequestCard, visibleTabs, watchlistCards, withRequestDetail,
 } from './favoriteTabs.js'
 import { cardSubtitle } from './libraryModel.js'
@@ -67,51 +65,15 @@ const TYPE_FILTERS = [
 const VIEW_STYLES = ['home', 'library']
 const VIEW_STYLE_LABELS = { home: 'Home View', library: 'Library View' }
 const LIST_FIELDS = 'ProductionYear,ImageTags,OfficialRating,CommunityRating,CriticRating,RunTimeTicks,UserData,SortName'
-// Silo's own watchlist of library titles, read whole, 200 at a time.
-const SILO_WATCHLIST_PAGE = 200
-const SILO_WATCHLIST_MAX = 1000
 // Each request card's detail read waits on its own request, so only this many hold the server at once.
 const DETAIL_READS = 3
 
-const readSiloWatchlist = async () => {
-  const items = []
-  for (let start = 0; start < SILO_WATCHLIST_MAX; start += SILO_WATCHLIST_PAGE) {
-    const r = await api.getItems({
-      Recursive: true, Filters: 'IsInWatchlist', IncludeItemTypes: 'Movie,Series', StartIndex: start, Limit: SILO_WATCHLIST_PAGE,
-      Fields: FAVORITE_TAB_FIELDS,
-    })
-    const page = (r && r.Items) || []
-    items.push(...page)
-    if (page.length < SILO_WATCHLIST_PAGE) break
-  }
-  return items
-}
 const unreadRequests = (body) => Math.max(0, ((body && body.totalResults) || 0) - ((body && body.results && body.results.length) || 0))
-// Silo's watchlist lists each title's age rating, so its cards go through the parental filter right
+// A request lists each title's age rating, so its cards go through the parental filter right
 // away, and one with no rating stays out while any rating is blocked.
 const requestCardsOf = (items) => withoutBlockedOrUnrated(items.map((item) => (
   item.contentRating ? { ...normalizeMediaItem(item), OfficialRating: item.contentRating } : normalizeMediaItem(item)
 )), getActiveParentalFilter())
-
-// Multi server mode sorts the pooled favorites itself.
-const clientSideSort = (arr, key) => {
-  const opt = SORT_OPTIONS.find((o) => o.key === key) || SORT_OPTIONS[0]
-  const asc = opt.order === 'Ascending'
-  const str = (a, b) => (asc ? a.localeCompare(b) : b.localeCompare(a))
-  const num = (a, b) => (asc ? a - b : b - a)
-  return arr.slice().sort((a, b) => {
-    switch (key) {
-      case 'SortName': return str((a.SortName || a.Name || '').toLowerCase(), (b.SortName || b.Name || '').toLowerCase())
-      case 'DateCreated': return str(a.DateCreated || '', b.DateCreated || '')
-      case 'PremiereDate': return str(a.PremiereDate || '', b.PremiereDate || '')
-      case 'CommunityRating': return num(a.CommunityRating || 0, b.CommunityRating || 0)
-      case 'CriticRating': return num(a.CriticRating || 0, b.CriticRating || 0)
-      case 'DatePlayed': return str((a.UserData && a.UserData.LastPlayedDate) || '', (b.UserData && b.UserData.LastPlayedDate) || '')
-      case 'Runtime': return num(a.RunTimeTicks || 0, b.RunTimeTicks || 0)
-      default: return 0
-    }
-  })
-}
 
 // The grid's columns span 1832px from x=44, so a card's box starts at 48 and ends at 1872, in line
 // with the tabs and the focused item's info. The clipping view around them reaches 24px further each
@@ -201,31 +163,21 @@ export default function Favorites(props) {
     my.wlView = my.view
   }
   // One request per kind, fired together, since a favorites query that names no types comes
-  // back without any people in it. Multi server mode pools one query from every server.
+  // back without any people in it.
   const loadTabs = async () => {
     const gen = my.gen
-    if (my.unified) {
-      const all = await connectionPool.getFavoritesFromAllServers({ includeItemTypes: FAVORITE_TAB_TYPES, fields: FAVORITE_TAB_FIELDS }).catch(() => [])
+    await Promise.all(FAVORITE_TABS.map((tab) => favoritesPage(tab.types, 0, FAVORITE_TAB_PAGE_SIZE, FAVORITE_TAB_FIELDS).then((r) => {
       if (gen !== my.gen) return
-      const pooled = bucketByTab(all)
-      FAVORITE_TABS.forEach((tab) => {
-        my.byKey[tab.key] = pooled[tab.key]
-        my.counts[tab.key] = pooled[tab.key].length
-      })
-    } else {
-      await Promise.all(FAVORITE_TABS.map((tab) => favoritesPage(tab.types, 0, FAVORITE_TAB_PAGE_SIZE, FAVORITE_TAB_FIELDS).then((r) => {
-        if (gen !== my.gen) return
-        const fetched = (r && r.Items) || []
-        my.byKey[tab.key] = withoutBlockedItems(fetched)
-        my.fetched[tab.key] = fetched.length
-        my.counts[tab.key] = (r && r.TotalRecordCount) || fetched.length
-      }).catch((err) => {
-        console.error(`Failed to load ${tab.key} favorites:`, err)
-        my.byKey[tab.key] = []
-        my.counts[tab.key] = 0
-      })))
-      if (gen !== my.gen) return
-    }
+      const fetched = (r && r.Items) || []
+      my.byKey[tab.key] = withoutBlockedItems(fetched)
+      my.fetched[tab.key] = fetched.length
+      my.counts[tab.key] = (r && r.TotalRecordCount) || fetched.length
+    }).catch((err) => {
+      console.error(`Failed to load ${tab.key} favorites:`, err)
+      my.byKey[tab.key] = []
+      my.counts[tab.key] = 0
+    })))
+    if (gen !== my.gen) return
     my.total = FAVORITE_TABS.reduce((a, t) => a + (my.counts[t.key] || 0), 0)
     st.loading = false
     tabsChanged()
@@ -237,28 +189,20 @@ export default function Favorites(props) {
     if (!tabs.find((t) => t.key === st.tabKey)) st.tabKey = tabs.length ? tabs[0].key : null
     show()
   }
-  // The watchlist loads apart from the favorites, since it reads the requests service too: the
-  // library titles on Silo's watchlist, then the requests watchlist as request cards.
+  // The watchlist loads apart from the favorites, since it reads the requests service too.
   const loadWatchlist = async () => {
     const state0 = (my.wl = { page: 0, totalPages: 0, loading: false })
-    if (my.unified) return
     const seerr = await checkSeerr().catch(() => null)
     const requestsReady = !!(seerr && seerr.enabled && seerr.authenticated)
-    const [library, first] = await Promise.all([
-      getServerType() === 'silo' ? readSiloWatchlist().catch((err) => {
-        console.error('Failed to load the Silo watchlist:', err)
-        return []
-      }) : [],
-      requestsReady ? getWatchlist(1).catch((err) => {
-        console.error('Failed to load the requests watchlist:', err)
-        return null
-      }) : null,
-    ])
+    const first = requestsReady ? await getWatchlist(1).catch((err) => {
+      console.error('Failed to load the requests watchlist:', err)
+      return null
+    }) : null
     const requestCards = requestCardsOf(await hydrateWatchlistItems((first && first.results) || []))
     if (my.wl !== state0) return
     const state = { page: (first && first.page) || 0, totalPages: (first && first.totalPages) || 0, loading: false, ready: requestsReady }
     my.wl = state
-    const cards = watchlistCards(withoutBlockedItems(library), requestCards)
+    const cards = watchlistCards([], requestCards)
     my.byKey[WATCHLIST_TAB.key] = cards
     my.counts[WATCHLIST_TAB.key] = cards.length + unreadRequests(first)
     if (!st.loading) {
@@ -306,7 +250,7 @@ export default function Favorites(props) {
     const key = st.tabKey
     if (key === WATCHLIST_TAB.key) return loadMoreWatchlist()
     const tab = FAVORITE_TABS.find((t) => t.key === key)
-    if (my.unified || !tab || my.paging || !my.fetched[key] || my.fetched[key] >= (my.counts[key] || 0)) return
+    if (!tab || my.paging || !my.fetched[key] || my.fetched[key] >= (my.counts[key] || 0)) return
     my.paging = true
     const gen = my.gen
     try {
@@ -329,21 +273,12 @@ export default function Favorites(props) {
     const gen = my.gen
     const filter = TYPE_FILTERS.find((t) => t.key === my.typeKey) || TYPE_FILTERS[0]
     try {
-      if (my.unified) {
-        const all = await connectionPool.getFavoritesFromAllServers()
-        if (gen !== my.gen) return
-        const types = filter.types.split(',')
-        my.items = clientSideSort(filter.key === 'all' ? all : all.filter((it) => types.indexOf(it.Type) >= 0), my.sortKey)
-        my.total = my.items.length
-        my.listFetched = my.total
-      } else {
-        const r = await favoritesPage(filter.types, start, 150, LIST_FIELDS)
-        if (gen !== my.gen) return
-        const fetched = (r && r.Items) || []
-        my.listFetched = start + fetched.length
-        my.items = (start ? my.items : []).concat(withoutBlockedItems(fetched))
-        my.total = (r && r.TotalRecordCount) || 0
-      }
+      const r = await favoritesPage(filter.types, start, 150, LIST_FIELDS)
+      if (gen !== my.gen) return
+      const fetched = (r && r.Items) || []
+      my.listFetched = start + fetched.length
+      my.items = (start ? my.items : []).concat(withoutBlockedItems(fetched))
+      my.total = (r && r.TotalRecordCount) || 0
     } catch (e) {
       console.error('Failed to load favorites:', e)
     } finally {
@@ -394,16 +329,13 @@ export default function Favorites(props) {
       const v = untrack(() => store.settingsVersion)
       st.cards = items.map((it, i) => {
         const was = built.get(it)
-        if (was && was.i === i && was.type === type && was.server === server && was.unified === my.unified && was.v === v) return was.card
+        if (was && was.i === i && was.type === type && was.server === server && was.v === v) return was.card
         const img = favoriteCardImage(it, type)
-        const url = img.url || (img.imageId ? getImageUrl(it._serverUrl || server, img.imageId, img.imageType, { maxHeight: 400, quality: 80 }) : '')
+        const url = img.url || (img.imageId ? getImageUrl(server, img.imageId, img.imageType, { maxHeight: 400, quality: 80 }) : '')
         const person = it.Type === 'Person'
-        const serverName = my.unified && it._serverName ? it._serverName : ''
         const card = {
           key: it.Id + '-' + i, idx: i, image: url || '', icon: person ? 'lib_person' : 'lib_movie',
           round: type === 'circle' || person, played: showsWatchedCheck(it), raw: it,
-          server: serverName, serverFont: fontFor(serverName, 'medium'),
-          serverW: serverName ? Math.min(180, Math.ceil(textWidth(serverName, 18, 'medium')) + 20) : 0,
         }
         if (showText) {
           // The renderer ends a line too long for the card with an ellipsis, so the text isn't
@@ -413,7 +345,7 @@ export default function Favorites(props) {
           card.subtitle = (cardSubtitle(it, false, detailed) || '').replace(/\s+/g, ' ')
           card.subtitleFont = fontFor(card.subtitle, 'regular')
         }
-        built.set(it, { i, type, server, unified: my.unified, v, card })
+        built.set(it, { i, type, server, v, card })
         return card
       })
       // The cell holds the poster in its 3px border, the lines under it, and 20px to the next row.
@@ -534,7 +466,7 @@ export default function Favorites(props) {
       return
     }
     const id = it && getBackdropId(it)
-    st.backdrop = it && it._externalBackdropUrl ? it._externalBackdropUrl : id ? getImageUrl(it._serverUrl || getServerUrl(), id, 'Backdrop', { maxWidth: 1280, quality: 80 }) : ''
+    st.backdrop = it && it._externalBackdropUrl ? it._externalBackdropUrl : id ? getImageUrl(getServerUrl(), id, 'Backdrop', { maxWidth: 1280, quality: 80 }) : ''
   }
   const onGridSelect = (card) => {
     const it = card.raw
@@ -642,7 +574,6 @@ export default function Favorites(props) {
     my.imageType = stored[2] || 'poster'
     my.direction = stored[3] || 'vertical'
     my.view = stored[4] || 'home'
-    my.unified = await unifiedMode()
     await fontsReady()
     reload()
   })

@@ -72,7 +72,6 @@ export default function IdentifyModal(props) {
     setBusy(true)
     setError('')
     try {
-      // Silo searches matches for the given ItemId, and Jellyfin ignores it.
       const info = { ItemId: it.Id, Name: name().trim(), ProviderIds: {} }
       if (year().trim()) info.Year = parseInt(year(), 10)
       const found = await api.searchRemote(it.Type, info)
@@ -90,7 +89,6 @@ export default function IdentifyModal(props) {
     setBusy(true)
     setError('')
     try {
-      // Silo gives a newly matched item a new id, and the page reopens under it.
       const newId = await api.applyRemoteSearchResult(it.Id, result, true)
       if (!alive) return
       toast($L('Metadata updated'))

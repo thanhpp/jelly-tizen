@@ -1,4 +1,4 @@
-// Moonbase settings sync. Synced keys are pulled from the Moonfin plugin's profile envelope and
+// the plugin settings sync. Synced keys are pulled from the Moonfin plugin's profile envelope and
 // pushed back to the active profile on every non-silent change (see the onChange at the end).
 import { getFromStorage, saveToStorage } from '../services/storage.js'
 import { getMoonfinResolvedProfile, getMoonfinSettings, saveMoonfinProfile, moonfinPing } from '../services/seerrApi.js'
@@ -9,7 +9,6 @@ import { normalizeRatingSources, ratingSourcesToServer } from '../utils/ratingSo
 import { SEASONAL_DENSITIES, normalizeSeasonalTheme } from '../utils/seasonalEffects.js'
 import { normalizeSeasonalHiddenHolidays, normalizeSeasonalRowCountry } from '../utils/seasonalRow.js'
 import { sharePending } from '../utils/sharePending.js'
-import { isPlexServer } from '../utils/plexUrls.js'
 import { isValidHexColor } from '../theme/themeSpec.js'
 import { blurFromServer } from '../utils/blurScale.js'
 import { resolveSortOrder } from '../utils/homeRowSorting.js'
@@ -50,7 +49,6 @@ const SERVER_TO_LOCAL = {
   mediaBarContentType: 'featuredContentType',
   mediaBarTrailerAudio: 'featuredTrailerMuted',
   mediaBarExcludedGenres: 'excludedGenres',
-  enableMultiServerLibraries: 'unifiedLibraryMode',
   seasonalSurprise: 'seasonalTheme',
   detailsScreenBlur: 'backdropBlurDetail',
   browsingBlur: 'backdropBlurHome',
@@ -68,8 +66,6 @@ const SERVER_TO_LOCAL = {
   mediaBarMdblistShowRatingNames: 'mediaBarShowRatingLabels',
   mediaBarMdblistShowRatingBadges: 'mediaBarShowRatingBadges',
   languageOverride: 'uiLanguage',
-  syncPlayEnabled: 'syncplayEnabled',
-  syncPlayAutoOpen: 'syncplayAutoOpen',
   clockBehavior: 'showClock',
   homeRowInfoOverlay: 'homeRowOverlay',
   autoplayNextEpisode: 'autoPlay',
@@ -203,7 +199,6 @@ const surfaceRatingSources = {
 const subtitleWeight = { toServer: (v) => (v ? 700 : 400), fromServer: (v) => v >= 600 }
 
 const VALUE_CONVERSIONS = {
-  watchPartyService: oneOf(['moonbase', 'syncplay']),
   homeRowsPosterSize: {
     toServer: (v) => POSTER_SIZES_TO_SERVER[v] || v,
     fromServer: (v) => posterSizeFromServer(POSTER_SIZES_FROM_SERVER[v] || v),
@@ -323,7 +318,7 @@ export const SYNCABLE_KEYS = [
   'sinceYouWatchedSource', 'sinceYouWatchedSourceItem', 'sinceYouWatchedSourceType', 'sinceYouWatchedIncludeWatched',
   'rewatchIncludeMovies', 'rewatchIncludeShows', 'rewatchIncludeCollections', 'rewatchSortBy',
   'navbarPosition', 'topNavbarStyle', 'sidebarStyle', 'featuredBarStyle', 'mediaBarRowPeek', 'featuredContentType', 'featuredItemCount',
-  'featuredTrailerPreview', 'featuredTrailerMuted', 'trailerVolume', 'mediaBarTrailerCaptions', 'unifiedLibraryMode', 'mergeLibrariesByType', 'seasonalTheme', 'seasonalDensity', 'seasonalFollower',
+  'featuredTrailerPreview', 'featuredTrailerMuted', 'trailerVolume', 'mediaBarTrailerCaptions', 'seasonalTheme', 'seasonalDensity', 'seasonalFollower',
   'seasonalRowEnabled', 'seasonalRowCountry', 'seasonalRowHiddenHolidays', 'seasonalRowAllYear',
   'visualTheme', 'customThemeId',
   'showRatingLabels',
@@ -361,11 +356,6 @@ export const SYNCABLE_KEYS = [
   'useDetailedSubHeadings', 'showMediaDetailsOnLibraryPage', 'libraryCardTitles', 'libraryOriginalTitleMode', 'hideBackdropsInLibraries', 'hideLibraryWatchProgress', 'hideLibraryUnwatchedCount', 'libraryStyle', 'bookLibraryStyle', 'showBookDiscoverTab', 'bookFoldersAsSeries', 'musicLibraryStyle',
   'libraryPosterSize', 'playlistPosterSize',
   'keyboardStyle',
-  'syncplayEnabled', 'syncplayAutoOpen',
-  'showSyncPlayButton',
-  'watchPartyService', 'watchPartyChatOverlay', 'watchPartyAlerts',
-  'syncPlayAdvancedCorrectionEnabled', 'syncPlayEnableSyncCorrection',
-  'syncPlayUseSkipToSync', 'syncPlayMinDelaySkipToSync', 'syncPlayExtraTimeOffset',
   'videoStartDelay', 'cinemaModeEnabled', 'cinemaModeEpisodesEnabled', 'cinemaModeSkipEnabled',
   'audioLanguage', 'fallbackAudioLanguage', 'preferDefaultAudioTrack', 'preferAudioDescription',
   'subtitleLanguage', 'fallbackSubtitleLanguage', 'preferSdhSubtitles', 'preferTextSubtitles', 'preferExternalSubtitles', 'subtitleMode',
@@ -687,8 +677,7 @@ const isServerSyncInitialized = async (serverUrl) => {
   if (!key) return false
   const map = await getFromStorage(PLUGIN_SYNC_INIT_KEY)
   const mark = map && map[key]
-  // A Plex server marked before Moonbase for Plex existed is looked at once more.
-  return isPlexServer(serverUrl) ? mark === PLUGIN_SYNC_MARK : Boolean(mark)
+  return Boolean(mark)
 }
 
 const markServerSyncInitialized = async (serverUrl) => {

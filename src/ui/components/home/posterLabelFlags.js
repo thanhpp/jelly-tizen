@@ -1,4 +1,4 @@
-// Country and region flags the server can send as flag-xx, served by Moonbase from the flag-icons
+// Country and region flags the server can send as flag-xx, served by the plugin from the flag-icons
 // set (MIT).
 export const POSTER_LABEL_FLAGS = new Set([
 	'ad', 'ae', 'af', 'ag', 'ai', 'al', 'am', 'ao', 'aq', 'ar', 'arab', 'as', 'at', 'au', 'aw', 'ax',

@@ -39,7 +39,6 @@ const KidsWall = lazy(() => import('./pages/Kids/KidsWall.jsx'))
 const GameSystem = lazy(() => import('./pages/Games/GameSystem.jsx'))
 const GameDetails = lazy(() => import('./pages/Games/GameDetails.jsx'))
 const GamePlayer = lazy(() => import('./pages/Games/GamePlayer.jsx'))
-export const WatchParty = lazy(() => import('./pages/WatchParty/WatchParty.jsx'))
 
 defineRoutes([
   { path: '/', component: Startup, inHistory: false },
@@ -82,5 +81,4 @@ defineRoutes([
   { path: '/games/:id', component: Games, keepAlive: true },
   { path: '/kids/:kind', component: KidsWall, keepAlive: true },
   // Watch Parties open as a dialog over the page (App's beforeEach), the route only names it.
-  { path: '/party', component: WatchParty },
 ])

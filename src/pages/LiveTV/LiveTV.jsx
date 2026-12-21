@@ -50,7 +50,6 @@ const BATCH = 3
 const PREFETCH_ROWS = 12
 const ARTWORK_MARGIN = 5
 const BAR_LAST = 5
-const PLEX_MISSING_FILTERS = ['sports', 'news', 'kids']
 const CONTAIN = { resizeMode: { type: 'contain' } }
 const COVER = { resizeMode: { type: 'cover' } }
 const PLATE_R = [23, 0, 0, 23]
@@ -1077,11 +1076,10 @@ export default function LiveTV(props) {
 
   onMount(() => {
     enter()
-    const filters = store.serverType === 'plex' ? GUIDE_FILTERS.filter((f) => PLEX_MISSING_FILTERS.indexOf(f.key) < 0) : GUIDE_FILTERS
-    my.filters = filters
+    my.filters = GUIDE_FILTERS
     const guide = createLiveTvGuideStore(api, { sortBy: normalizeSort(settings.get('liveTvChannelSortBy')) })
     my.store = guide
-    st.chips = chipModels(filters, guide.filter)
+    st.chips = chipModels(my.filters, guide.filter)
     my.unsub = guide.subscribe(() => scheduleRefresh())
     my.unsubArt = guide.subscribeArtwork(() => updateHero())
     configureIncomplete(store.user)

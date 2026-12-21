@@ -3,7 +3,7 @@ import * as seerrApi from '../services/seerrApi';
 import {episodeCode} from './episodeLabel';
 import {fetchWithTimeout} from './fetchTimeout';
 import {arrBaseUrl, isoDate, pickDefaultServer} from './arrServers';
-import {moonbaseEndpoint} from '../services/moonbaseEndpoint';
+import {pluginEndpoint} from '../services/serverPlugin';
 import {parseAirDate} from './serverDate.js';
 
 const DAYS = [
@@ -51,7 +51,7 @@ const SONARR_RETRY_MS = 5 * 60 * 1000;
 
 // Whether the calendar was read. A miss keeps whatever an earlier read found.
 const readSonarrCalendar = async () => {
-	// Through Moonbase first, which keeps the API key on the server. A plugin without the route falls
+	// Through the plugin first, which keeps the API key on the server. A plugin without the route falls
 	// back to asking Sonarr directly.
 	let episodes = (await seerrApi.getArrCalendar('Sonarr', {start: isoDate(0), end: isoDate(90)})).items;
 	if (!episodes) {
@@ -193,7 +193,7 @@ export const fetchUpcomingEpisode = async ({item, settings, serverUrl, serverTok
 
 		if (settings?.useMoonfinPlugin && serverUrl && serverToken) {
 			try {
-				const endpoint = await moonbaseEndpoint(serverUrl, serverToken);
+				const endpoint = await pluginEndpoint(serverUrl, serverToken);
 				const res = endpoint && await (endpoint.fetch || fetchWithTimeout)(
 					`${endpoint.base}/Moonfin/Tmdb/NextEpisode?tmdbId=${encodeURIComponent(tmdbId)}`,
 					{headers: endpoint.headers},

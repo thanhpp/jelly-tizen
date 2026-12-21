@@ -131,7 +131,6 @@ export const buildSeasonalRow = (payload, hiddenHolidays = []) => {
 	return {
 		id: 'seasonal',
 		holiday: payload.holiday,
-		// Silo names its own seasonal section.
 		title: payload.title || seasonalTitle(payload.holiday),
 		items,
 		isExternalRow: true,
@@ -347,7 +346,7 @@ const arrGet = async (url) => {
 	}
 };
 
-// Moonbase answers with the arr's own JSON and keeps the API key on the server. A plugin without
+// the plugin answers with the arr's own JSON and keeps the API key on the server. A plugin without
 // the route, or a server the arr isn't linked to, falls back to asking the arr directly.
 const radarrCalendar = async () => {
 	const proxied = await seerrApi.getArrCalendar('Radarr', {start: isoDate(0), end: isoDate(90), unmonitored: true});
@@ -365,8 +364,7 @@ const radarrCalendar = async () => {
 };
 
 const fetchRadarrItems = async (settings) => {
-	// On Silo, Silo's own calendar in Radarr's shape.
-	const items = await (seerrApi.getSiloCalendar('movie', isoDate(0), isoDate(90)) || radarrCalendar());
+	const items = await radarrCalendar();
 
 	const today = new Date();
 	// Cinema dates keep their label, so a date alone never reads as a release on the server. Digital
@@ -432,8 +430,7 @@ const sonarrCalendar = async () => {
 };
 
 const fetchSonarrItems = async (settings) => {
-	// On Silo, Silo's own calendar in Sonarr's shape.
-	const episodes = await (seerrApi.getSiloCalendar('tv', isoDate(0), isoDate(90)) || sonarrCalendar());
+	const episodes = await sonarrCalendar();
 
 	// The first episode per series airing today or later, past the downloaded ones when those are
 	// hidden. A series with nothing left drops out of the row.

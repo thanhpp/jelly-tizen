@@ -3,7 +3,6 @@ import $L from '../../../services/i18n.js'
 
 export const MEDIA_TYPES = ['Movie', 'Episode', 'Series', 'Season', 'Audio', 'MusicAlbum', 'BoxSet']
 const IDENTIFIABLE_TYPES = ['Movie', 'Series', 'Season', 'Episode', 'BoxSet', 'Person', 'MusicAlbum', 'MusicArtist', 'Book', 'Trailer', 'MusicVideo']
-const SILO_ADMIN_TYPES = ['Movie', 'Series', 'Season', 'Episode']
 const ARTWORK_FOLDER_TYPES = ['Folder', 'CollectionFolder', 'UserView', 'Genre', 'MusicGenre', 'Studio', 'Network']
 
 const hasProgress = (item) => {
@@ -21,7 +20,7 @@ const hasProgress = (item) => {
 // while the rows show another order, and `first` and `last` say which way the row can still move.
 // `onScreen` is the path of the page the menu opened on.
 export const itemMenuActions = (item, {
-  isAdmin = false, isJellyfin = true, isSilo = false, canManageCollections = false, inCollection = false, playlist = null,
+  isAdmin = false, isJellyfin = true, canManageCollections = false, inCollection = false, playlist = null,
   playlistMemberships = [], collectionMemberships = [], isContinueWatchingOrNextUp = false, playImmediately = false, onScreen = '',
 } = {}) => {
   if (!item) return []
@@ -61,13 +60,13 @@ export const itemMenuActions = (item, {
     if ((!(playlist && playlist.canManage) || playlist.canRemove === false) && playlistMemberships.length > 0) {
       out.push({ id: 'removeFromPlaylistPicker', icon: 'menu_playlistRemove', label: $L('Remove from Playlist') })
     }
-    if ((isJellyfin || (isSilo && SILO_ADMIN_TYPES.indexOf(type) >= 0)) && isAdmin) {
+    if (isJellyfin && isAdmin) {
       out.push({ id: 'refreshMetadata', icon: 'menu_refresh', label: $L('Refresh Metadata') })
       if (IDENTIFIABLE_TYPES.indexOf(type) !== -1) out.push({ id: 'identify', icon: 'menu_search', label: $L('Identify') })
     }
   }
   const artworkType = MEDIA_TYPES.indexOf(type) !== -1 || ARTWORK_FOLDER_TYPES.indexOf(type) !== -1
-  if (((artworkType && isJellyfin) || (isSilo && SILO_ADMIN_TYPES.indexOf(type) >= 0)) && isAdmin) {
+  if (artworkType && isJellyfin && isAdmin) {
     out.push({ id: 'changeArtwork', icon: 'artwork', label: $L('Change Artwork') })
   }
   if (type === 'Episode' && item.SeasonId && onScreen !== `/details/${item.SeasonId}`) out.push({ id: 'goToSeason', icon: 'videoLibraryOutlined', label: $L('Go to Season') })

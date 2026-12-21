@@ -54,7 +54,6 @@ const NOTICES = {
 // The notice over the preview while the rows can't be on Home, naming the steps in the order the
 // Rows screen needs them and the group of disabled rows to open there.
 const offNotice = (group, reason, s) => {
-  if (reason === 'unified') return $L("Home leaves these rows out while Multi-Server Libraries is on, so these settings don't change it.")
   if (reason === 'kids') return $L("Kids Mode keeps these rows off Home, so these settings don't change it.")
   return NOTICES[group].offText(Boolean(s[GROUPS[group].display]))
     .replace('{setting}', GROUPS[group].switchName())
@@ -221,10 +220,10 @@ let drawn = { from: [], s: null, rows: null }
 // rows to draw, the focused one first, or null to draw the sample rows, [notice] says why a Row
 // Options setting's rows can't be on Home, and [caption] is a note under the preview. [onChange] is
 // called when a sample it waits on comes in.
-export const rowOptionsHome = ({ key, s, focusRowId = null, hasMultipleServers = false, libraries = [], onChange = null }) => {
+export const rowOptionsHome = ({ key, s, focusRowId = null, libraries = [], onChange = null }) => {
   const group = groupOf(key)
   const owner = getServerUrl() + '|' + getUserId()
-  const reason = group ? offReason(group, s, hasMultipleServers) : null
+  const reason = group ? offReason(group, s) : null
   const { sections } = homeSections(s)
   const wanted = reason ? [] : changedSections(sections, key, group, focusRowId)
   const shown = homeRowsShown()
@@ -253,7 +252,7 @@ export const rowOptionsHome = ({ key, s, focusRowId = null, hasMultipleServers =
   }
 
   const ready = missing.length === 0
-  const memo = [key, s, focusRowId, hasMultipleServers, shown.version, loads, held, ready]
+  const memo = [key, s, focusRowId, shown.version, loads, held, ready]
   if (last && last.memo.every((value, i) => value === memo[i])) return last.out
 
   const rows = []

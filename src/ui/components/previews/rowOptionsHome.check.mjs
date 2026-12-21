@@ -30,8 +30,7 @@ assert.match(off.notice, /first turn on Display Favorites Rows/)
 assert.match(off.notice, /open Favorites under Disabled/)
 const rowsOff = rowOptionsHome({ key: 'favoritesRowSortBy', s: { homeRows: config, displayFavoritesRows: true } })
 assert.match(rowsOff.notice, /The Favorites rows are all turned off/)
-// Kids Mode and Multi-Server Libraries keep the rows off whatever Rows says.
-assert.match(rowOptionsHome({ key: 'genresRowSortBy', s: { ...on, homeRows: config, unifiedLibraryMode: true }, hasMultipleServers: true }).notice, /Multi-Server Libraries/)
+// Kids Mode keeps the rows off whatever Rows says.
 // The Collections episodes switch only changes picked collections, so it says so under the frame.
 const picked = rowOptionsHome({ key: 'collectionsRowShowEpisodes', s: { homeRows: [{ id: 'pluginDynamic:collections:x', source: 'collections', itemId: 'x', enabled: true, order: 0 }], displayCollectionsRows: true } })
 assert.equal(picked.notice, null)

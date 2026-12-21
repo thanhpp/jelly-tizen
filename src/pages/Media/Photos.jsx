@@ -4,7 +4,6 @@ import PhotoViewer from '../../ui/components/media/PhotoViewer.jsx'
 import { isSlideshowVideo, moreCount, stepIndex, viewerItems } from '../../ui/components/media/photoSlideshow.js'
 import { pageTimers } from '../../ui/components/library/pageKit.js'
 import { get as setting } from '../../state/settings.js'
-import { state as partyState } from '../../state/watchParty.js'
 import { router } from '../../app/router.js'
 
 // A photos or home videos library: the Library page with the photo viewer over it. This opens the
@@ -20,12 +19,7 @@ export default function Photos(props) {
   let libRoot
   let viewer
 
-  const inGroup = () => {
-    const s = partyState()
-    return !!(s.inGroup || (s.party && s.party.room))
-  }
-  // In a SyncPlay group or a Watch Party the player waits on the group, so a slideshow passes over videos.
-  const videos = () => setting('photoSlideshowVideos') !== false && !inGroup()
+  const videos = () => setting('photoSlideshowVideos') !== false
   const more = () => moreCount(my.paging, my.count, viewerItems(my.siblings, my.item).length)
 
   // The Library page calls this for a photo, with what it has loaded of the folder.
@@ -39,7 +33,7 @@ export default function Photos(props) {
     my.slideshowVideo = false
     my.returnTo = null
     setViewing(true)
-    viewer.open(item, my.siblings, { more: more(), videos: videos(), playable: !inGroup() })
+    viewer.open(item, my.siblings, { more: more(), videos: videos() })
     viewer.setFocus()
   }
   // The library loads the next page as scrolling would, and reports back through onLibraryItems.

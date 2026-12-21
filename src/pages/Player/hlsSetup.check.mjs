@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict'
 import { createHls, hlsConfig } from './hlsSetup.js'
 
-// The default config, Fire TV's 10 s caps and a Silo copy's byte budget.
-assert.deepEqual(hlsConfig({ vega: false }), {
+// The default config and the start position.
+assert.deepEqual(hlsConfig({}), {
   enableWorker: false,
   lowLatencyMode: false,
   maxBufferLength: 30,
@@ -13,15 +13,7 @@ assert.deepEqual(hlsConfig({ vega: false }), {
   maxBufferHole: 0.5,
   nudgeMaxRetry: 5,
 })
-const vega = hlsConfig({ vega: true })
-assert.equal(vega.maxBufferLength, 10)
-assert.equal(vega.backBufferLength, 10)
-assert.equal(vega.maxMaxBufferLength, 60)
-const copy = hlsConfig({ copyBuffer: { ahead: 12, behind: 4 }, startPosition: 95 })
-assert.equal(copy.maxBufferLength, 12)
-assert.equal(copy.maxMaxBufferLength, 12)
-assert.equal(copy.backBufferLength, 4)
-assert.equal(copy.startPosition, 95)
+assert.equal(hlsConfig({ startPosition: 95 }).startPosition, 95)
 assert.equal('startPosition' in hlsConfig({ startPosition: 0 }), false)
 
 class Hls {

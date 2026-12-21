@@ -1,20 +1,16 @@
-import {isLegacyWebOS, isLegacyTizen} from '../platform';
+import {isLegacyTizen} from '../platform';
 import {fetchWithTimeout} from '../utils/fetchTimeout';
 import {mediaServerQueue} from '../utils/requestQueue';
 import {normalizeWatchlistBody} from './seerrApi.watchlistShape';
 import {sharePending} from '../utils/sharePending';
-import {plexServerOf} from '../utils/plexUrls';
-import {isSiloLogin, moonbaseEndpoint} from './moonbaseEndpoint';
-import {createApiForServer, getUserId} from './jellyfinApi';
-import {createSiloSeerr} from './siloSeerr';
-import {loadSiloSessions} from './siloSession';
+import {pluginEndpoint} from './serverPlugin';
 
 let jellyfinServerUrl = null;
 let jellyfinAccessToken = null;
 
 // TVs before webOS 5, and Tizen 3 and older, may not trust the Let's Encrypt root behind some
 // image.tmdb.org servers, so they start on HTTP and switch once a picture loads over HTTPS.
-let tmdbProto = isLegacyWebOS() || isLegacyTizen() ? 'http' : 'https';
+let tmdbProto = isLegacyTizen() ? 'http' : 'https';
 let tmdbHttpsTried = false;
 
 const tmdbUrl = (url) => {
@@ -32,28 +28,6 @@ const tmdbUrl = (url) => {
 export const setMoonfinConfig = (serverUrl, token) => {
 	jellyfinServerUrl = serverUrl?.replace(/\/+$/, '');
 	jellyfinAccessToken = token;
-};
-
-// On a Silo server the request screens run on Silo's own requests, answered in Seerr's shapes. One per server, since it
-// keeps the ids it handed out.
-let siloSeerr = null;
-const siloSeerrNow = () => {
-	if (!isSiloLogin(jellyfinServerUrl, jellyfinAccessToken)) return null;
-	// Rebuilt per user too, since it keeps whether the account is Silo's admin, which picks the issue routes. Not per
-	// token, because a token refresh would drop the ids an open screen holds.
-	if (siloSeerr?.server !== jellyfinServerUrl || siloSeerr.user !== getUserId()) {
-		// Silo's request routes name the acting profile, read at call time since it can switch.
-		const silo = () => createApiForServer(jellyfinServerUrl, jellyfinAccessToken, getUserId(), 'silo');
-		siloSeerr = {server: jellyfinServerUrl, user: getUserId(), ...createSiloSeerr({call: (path, options) => silo().siloCall(path, options), library: silo, baseUrl: jellyfinServerUrl})};
-	}
-	return siloSeerr;
-};
-
-// The same, once the stored Silo logins are read. Seerr starts up from its own stored config, often before those
-// are, and a Silo login it can't recognize yet would be sent to a Moonbase that isn't there.
-const siloSeerrReady = async () => {
-	await loadSiloSessions();
-	return siloSeerrNow();
 };
 
 const sendRequest = async ({url, method = 'GET', headers = {}, body, timeout = 15000, fetch: send}) => {
@@ -85,21 +59,13 @@ const sendRequest = async ({url, method = 'GET', headers = {}, body, timeout = 1
 	}
 };
 
-// Plex can't run plugins, so a plugin route on a Plex server goes to Moonbase for Plex beside it, and a server
-// without one answers as one without the plugin. The companion's address is sent as it is, since it can sit under
-// the Plex server's own address behind a proxy.
-const fetchRequest = async (params) => {
-	const plex = plexServerOf(params.url);
-	if (!plex) return sendRequest(params);
-	const endpoint = await moonbaseEndpoint(plex.base, plex.token, 'plex');
-	if (!endpoint) return {success: true, status: 404, headers: {}, body: ''};
-	return sendRequest({...params, url: `${endpoint.base}${params.url.slice(plex.base.length)}`, headers: {...params.headers, ...endpoint.headers}, fetch: endpoint.fetch});
-};
+// A request to a plugin route.
+const fetchRequest = (params) => sendRequest(params);
 
-// A request to one of Moonbase's own routes, signed the way this server wants. A server without Moonbase answers as one
-// without the plugin.
-const moonbaseFetch = async (sUrl, sToken, path, params) => {
-	const endpoint = await moonbaseEndpoint(sUrl, sToken);
+// A request to one of the plugin's own routes, signed the way this server wants. A server without the plugin
+// answers as one without it.
+const pluginFetch = async (sUrl, sToken, path, params) => {
+	const endpoint = await pluginEndpoint(sUrl, sToken);
 	if (!endpoint) return {success: true, status: 404, headers: {}, body: ''};
 	return sendRequest({...params, url: `${endpoint.base}${path}`, headers: {...params.headers, ...endpoint.headers}, fetch: endpoint.fetch});
 };
@@ -117,9 +83,6 @@ const moonfinRequest = async (endpoint, options = {}) => {
 	if (!jellyfinServerUrl || !jellyfinAccessToken) {
 		throw new Error('Moonfin not configured');
 	}
-	const silo = await siloSeerrReady();
-	if (silo) return silo.request(endpoint, options);
-
 	const path = endpoint.replace(/^\//, '');
 	const url = `${jellyfinServerUrl}/Moonfin/Seerr/Api/${path}`;
 	const headers = {
@@ -218,9 +181,6 @@ export const getMoonfinStatus = async () => {
 	if (!jellyfinServerUrl || !jellyfinAccessToken) {
 		throw new Error('Moonfin not configured');
 	}
-	const silo = await siloSeerrReady();
-	if (silo) return silo.status();
-
 	const url = `${jellyfinServerUrl}/Moonfin/Seerr/Status`;
 	const result = await fetchRequest({
 		url,
@@ -246,19 +206,12 @@ export const getMoonfinStatus = async () => {
 	}
 };
 
-// A Plex account signs in with its plex.tv token (authToken), through Moonbase for Plex.
-export const moonfinLogin = async (username, password, authType = 'jellyfin', authToken = null) => {
+export const moonfinLogin = async (username, password, authType = 'jellyfin') => {
 	if (!jellyfinServerUrl || !jellyfinAccessToken) {
 		throw new Error('Moonfin not configured');
 	}
 
-	// Signing in to Seerr has no meaning on Silo: the Silo session is the requests session.
-	const silo = await siloSeerrReady();
-	if (silo) {
-		const status = await silo.status();
-		return {success: status.authenticated, ...status};
-	}
-	const normalizedAuthType = authType === 'local' || authType === 'plex' ? authType : 'jellyfin';
+	const normalizedAuthType = authType === 'local' ? authType : 'jellyfin';
 
 	return moonfinAuthRequest(
 `${jellyfinServerUrl}/Moonfin/Seerr/Login`,
@@ -268,7 +221,7 @@ export const moonfinLogin = async (username, password, authType = 'jellyfin', au
 	'Accept': 'application/json',
 	'Authorization': `MediaBrowser Token="${jellyfinAccessToken}"`
 },
-JSON.stringify(normalizedAuthType === 'plex' ? {authType: 'plex', authToken} : {username, password, authType: normalizedAuthType}),
+JSON.stringify({username, password, authType: normalizedAuthType}),
 30000
 	);
 };
@@ -278,7 +231,6 @@ export const moonfinLogout = async () => {
 		throw new Error('Moonfin not configured');
 	}
 
-	if (await siloSeerrReady()) return null;
 	return moonfinAuthRequest(
 `${jellyfinServerUrl}/Moonfin/Seerr/Logout`,
 'DELETE',
@@ -303,7 +255,7 @@ const pingOnce = async (sUrl, sToken, profile) => {
 		throw new Error('Server URL and token required');
 	}
 
-	const result = await moonbaseFetch(sUrl, sToken, `/Moonfin/Ping?profile=${encodeURIComponent(profile)}`, {
+	const result = await pluginFetch(sUrl, sToken, `/Moonfin/Ping?profile=${encodeURIComponent(profile)}`, {
 		method: 'GET',
 		headers: {
 			'Accept': 'application/json',
@@ -340,7 +292,7 @@ export const getMoonfinMessages = async (serverUrl, token) => {
 		throw new Error('Server URL and token required');
 	}
 
-	const result = await moonbaseFetch(sUrl, sToken, `/Moonfin/Messages`, {
+	const result = await pluginFetch(sUrl, sToken, `/Moonfin/Messages`, {
 		method: 'GET',
 		headers: {
 			'Accept': 'application/json',
@@ -363,16 +315,15 @@ export const getMoonfinMessages = async (serverUrl, token) => {
 	}
 };
 
-// Radarr or Sonarr's own queue for one title, read through Moonbase. Only a 200 says
+// Radarr or Sonarr's own queue for one title, read through the plugin. Only a 200 says
 // anything about the title. Every other answer means the plugin can't see the arr
 // (no admin Seerr session, no arr set up, the arr down), so it comes back as null
-// rather than as an empty queue. Silo's requests have no arr behind them.
+// rather than as an empty queue.
 export const getArrQueue = async (service, id) => {
 	if (!jellyfinServerUrl || !jellyfinAccessToken || !id) return null;
-	if (await siloSeerrReady()) return null;
 	const isMovie = service === 'radarr';
 	const path = `/Moonfin/Seerr/${isMovie ? 'Radarr' : 'Sonarr'}/Queue?${isMovie ? 'tmdbId' : 'tvdbId'}=${encodeURIComponent(id)}`;
-	const result = await moonbaseFetch(jellyfinServerUrl, jellyfinAccessToken, path, {
+	const result = await pluginFetch(jellyfinServerUrl, jellyfinAccessToken, path, {
 		method: 'GET',
 		headers: {'Accept': 'application/json'},
 		timeout: 15000
@@ -394,7 +345,7 @@ export const removeArrQueueItem = async (service, queueId) => {
 		throw new Error('Moonfin not configured');
 	}
 	const path = `/Moonfin/Seerr/${service === 'radarr' ? 'Radarr' : 'Sonarr'}/Queue/${encodeURIComponent(queueId)}`;
-	const result = await moonbaseFetch(jellyfinServerUrl, jellyfinAccessToken, path, {
+	const result = await pluginFetch(jellyfinServerUrl, jellyfinAccessToken, path, {
 		method: 'DELETE',
 		headers: {'Accept': 'application/json'},
 		timeout: 30000
@@ -417,9 +368,6 @@ export const getMoonfinConfig = async (serverUrl, token) => {
 		throw new Error('Server URL and token required');
 	}
 
-	// Silo's requests are its own, named as such.
-	await loadSiloSessions();
-	if (isSiloLogin(sUrl, sToken)) return {variant: 'seerr', displayName: 'Requests'};
 	const url = `${sUrl}/Moonfin/Seerr/Config`;
 	const result = await fetchRequest({
 		url,
@@ -452,7 +400,7 @@ export const getMoonfinSettings = async (serverUrl, token) => {
 		throw new Error('Server URL and token required');
 	}
 
-	const result = await moonbaseFetch(sUrl, sToken, `/Moonfin/Settings`, {
+	const result = await pluginFetch(sUrl, sToken, `/Moonfin/Settings`, {
 		method: 'GET',
 		headers: {
 			'Accept': 'application/json',
@@ -485,7 +433,7 @@ export const getMoonfinResolvedProfile = async (profileName, serverUrl, token) =
 		throw new Error('Server URL and token required');
 	}
 
-	const result = await moonbaseFetch(sUrl, sToken, `/Moonfin/Settings/Resolved/${profileName}`, {
+	const result = await pluginFetch(sUrl, sToken, `/Moonfin/Settings/Resolved/${profileName}`, {
 		method: 'GET',
 		headers: {
 			'Accept': 'application/json',
@@ -520,7 +468,7 @@ export const deleteMoonfinProfile = async (profileName, serverUrl, token) => {
 	}
 
 	const path = profileName === 'global' ? '/Moonfin/Settings' : `/Moonfin/Settings/Profile/${profileName}`;
-	const result = await moonbaseFetch(sUrl, sToken, path, {
+	const result = await pluginFetch(sUrl, sToken, path, {
 		method: 'DELETE',
 		headers: {
 			'Accept': 'application/json',
@@ -546,7 +494,7 @@ export const saveMoonfinProfile = async (profileName, profile, serverUrl, token)
 		throw new Error('Server URL and token required');
 	}
 
-	const result = await moonbaseFetch(sUrl, sToken, `/Moonfin/Settings/Profile/${profileName}`, {
+	const result = await pluginFetch(sUrl, sToken, `/Moonfin/Settings/Profile/${profileName}`, {
 		method: 'POST',
 		headers: {
 			'Content-Type': 'application/json',
@@ -570,10 +518,10 @@ export const saveMoonfinProfile = async (profileName, profile, serverUrl, token)
 	return true;
 };
 
-// The Seerr notification choices Moonbase keeps for this user. It filters the in-app notices by them, and phone
-// pushes too. Null when the server has no Moonbase to ask.
+// The Seerr notification choices the plugin keeps for this user. It filters the in-app notices by them, and phone
+// pushes too. Null when the server has no plugin to ask.
 export const getMoonfinNotificationPrefs = async (serverUrl, token) => {
-	const result = await moonbaseFetch(serverUrl, token, '/Moonfin/Notifications/Prefs', {
+	const result = await pluginFetch(serverUrl, token, '/Moonfin/Notifications/Prefs', {
 		method: 'GET',
 		headers: {'Accept': 'application/json'},
 		timeout: 15000
@@ -589,7 +537,7 @@ export const getMoonfinNotificationPrefs = async (serverUrl, token) => {
 };
 
 export const saveMoonfinNotificationPrefs = async (prefs, serverUrl, token) => {
-	const result = await moonbaseFetch(serverUrl, token, '/Moonfin/Notifications/Prefs', {
+	const result = await pluginFetch(serverUrl, token, '/Moonfin/Notifications/Prefs', {
 		method: 'POST',
 		headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
 		body: JSON.stringify(prefs),
@@ -606,7 +554,7 @@ export const saveMoonfinNotificationPrefs = async (prefs, serverUrl, token) => {
 
 // The notification history, read state and test send, on a plugin with the notification center.
 const notificationCall = async (serverUrl, token, method, path, body) => {
-	const result = await moonbaseFetch(serverUrl, token, `/Moonfin/Notifications${path}`, {
+	const result = await pluginFetch(serverUrl, token, `/Moonfin/Notifications${path}`, {
 		method,
 		headers: body ? {'Content-Type': 'application/json', 'Accept': 'application/json'} : {'Accept': 'application/json'},
 		body: body ? JSON.stringify(body) : undefined,
@@ -646,7 +594,7 @@ export const getMoonfinMediaBar = async (serverUrl, token, profile = 'tv') => {
 	const sToken = token || jellyfinAccessToken;
 	if (!sUrl || !sToken) return null;
 
-	const result = await moonbaseFetch(sUrl, sToken, `/Moonfin/MediaBar?profile=${encodeURIComponent(profile)}`, {
+	const result = await pluginFetch(sUrl, sToken, `/Moonfin/MediaBar?profile=${encodeURIComponent(profile)}`, {
 		method: 'GET',
 		headers: {
 			'Accept': 'application/json',
@@ -670,7 +618,7 @@ export const getMoonfinThemes = async (serverUrl, token) => {
 	const sToken = token || jellyfinAccessToken;
 	if (!sUrl || !sToken) return null;
 
-	const result = await moonbaseFetch(sUrl, sToken, '/Moonfin/Themes?schemaVersion=2', {
+	const result = await pluginFetch(sUrl, sToken, '/Moonfin/Themes?schemaVersion=2', {
 		method: 'GET',
 		headers: {
 			'Accept': 'application/json',
@@ -798,10 +746,9 @@ export const getSonarrServerDetails = async (serverId) => {
 
 // Sonarr's matches for a series TMDB has no TVDB id for, as Seerr's own request modal lists them. A
 // match without a TVDB id is no use for the request, so it's left out. Null when there's no Sonarr to
-// ask: a Seerr with none set up answers 404, and Silo adds series itself. Any other failure is thrown,
+// ask: a Seerr with none set up answers 404. Any other failure is thrown,
 // since Sonarr is there and would drop a request sent without the match.
 export const lookupSonarrSeries = async (tmdbId) => {
-	if (await siloSeerrReady()) return null;
 	let found;
 	try {
 		found = await request(`/service/sonarr/lookup/${tmdbId}`);
@@ -813,14 +760,7 @@ export const lookupSonarrSeries = async (tmdbId) => {
 		.filter((e) => e && typeof e.tvdbId === 'number' && e.tvdbId > 0 && typeof e.title === 'string');
 };
 
-// Silo's own calendar in Radarr's (`movie`) or Sonarr's (`tv`) shape, or null when the requests aren't Silo's, whose
-// calendars come from the arr servers themselves.
-export const getSiloCalendar = (type, start, end) => {
-	const silo = siloSeerrNow();
-	return silo ? silo.calendar(type, start, end).catch(() => []) : null;
-};
-
-// A Sonarr or Radarr calendar through Moonbase, which keeps the arr's API key on the server and
+// A Sonarr or Radarr calendar through the plugin, which keeps the arr's API key on the server and
 // places each title in a library. It takes the server's own sign-in, not a Seerr session. items is
 // null when the plugin didn't answer, with the status and body that say why.
 export const getArrCalendar = async (service, {start, end, unmonitored = false}, serverUrl, token) => {
@@ -828,7 +768,7 @@ export const getArrCalendar = async (service, {start, end, unmonitored = false},
 	const sToken = token || jellyfinAccessToken;
 	if (!sUrl || !sToken) return {items: null, status: 404, body: ''};
 	const query = `start=${start}&end=${end}${unmonitored ? '&unmonitored=true' : ''}`;
-	const result = await moonbaseFetch(sUrl, sToken, `/Moonfin/Seerr/${service}/Calendar?${query}`, {
+	const result = await pluginFetch(sUrl, sToken, `/Moonfin/Seerr/${service}/Calendar?${query}`, {
 		method: 'GET',
 		headers: {'Accept': 'application/json'},
 		timeout: 20000
@@ -984,11 +924,6 @@ export const retryRequest = async (requestId) => {
 	return request(`/request/${requestId}/retry`, {method: 'POST'});
 };
 
-// Silo only: deletes a failed request that delivered nothing. Offered where a request has `canRemove`.
-export const removeFailedRequest = async (requestId) => {
-	return request(`/request/${requestId}/remove`, {method: 'POST'});
-};
-
 // The Recent Requests read, everyone's or just the one user's.
 export const getRecentRequests = async (requestedBy, take = 15, skip = 0) =>
 	request(`/request?skip=${skip}&take=${take}${requestedBy != null ? `&requestedBy=${requestedBy}` : ''}`);
@@ -1077,21 +1012,6 @@ export const createIssue = async ({issueType, message, mediaId, problemSeason = 
 	});
 };
 
-// Silo's own issue reporting. Null when the server isn't Silo, so the Seerr side decides.
-export const siloIssueStatus = async () => {
-	const silo = await siloSeerrReady();
-	return silo ? silo.issueStatus() : null;
-};
-
-// Whether Silo's issues are on, as last read (false off Silo or before the first read).
-export const siloIssuesShown = () => Boolean(siloSeerrNow()?.issuesShown());
-
-export const reportSiloIssue = async (report) => {
-	const silo = await siloSeerrReady();
-	if (!silo) throw new Error('Not a Silo server');
-	return silo.reportIssue(report);
-};
-
 export const commentOnIssue = async (issueId, message) => {
 	return request(`/issue/${issueId}/comment`, {
 		method: 'POST',
@@ -1138,10 +1058,7 @@ export const getImageUrl = (path, size = 'w500') => {
 
 export default {
 	setMoonfinConfig,
-	siloIssueStatus,
-	siloIssuesShown,
 	canViewIssues,
-	reportSiloIssue,
 	getMoonfinStatus,
 	moonfinLogin,
 	moonfinLogout,
@@ -1170,7 +1087,6 @@ export default {
 	getSonarrServers,
 	getSonarrServerDetails,
 	lookupSonarrSeries,
-	getSiloCalendar,
 	getArrCalendar,
 	getRadarrSettings,
 	getSonarrSettings,
@@ -1200,7 +1116,6 @@ export default {
 	approveRequest,
 	declineRequest,
 	retryRequest,
-	removeFailedRequest,
 	getRecentRequests,
 	getRecentlyAdded,
 	getWatchlist,

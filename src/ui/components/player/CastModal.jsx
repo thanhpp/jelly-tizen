@@ -1,7 +1,6 @@
 import $L from '../../../services/i18n.js'
 import { For, createSelector, createSignal, onCleanup } from 'solid-js'
-import { api, createApiForServer, getServerUrl } from '../../../services/jellyfinApi.js'
-import { getApiForItem } from '../../../services/connectionPool.js'
+import { api, getServerUrl } from '../../../services/jellyfinApi.js'
 import { mergeEpisodePeople, resolveParentCast } from '../../../utils/episodeCast.js'
 import { getImageUrl } from '../../../utils/helpers.js'
 import { fontFor, uiFont } from '../../text.js'
@@ -80,7 +79,7 @@ export default function CastModal(props) {
     const id = item.Id
     try {
       const apiClient =
-        getApiForItem(item) || (item._serverUrl ? createApiForServer(item._serverUrl, item._serverAccessToken, item._serverUserId) : api)
+        api
       const parentActors = await resolveParentCast({ apiClient, seasonId, seriesId })
       if (!held.item || held.item.Id !== id) return
       // A failed lookup also comes back empty, so only a found cast stops the next open from asking again.

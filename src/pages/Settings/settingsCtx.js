@@ -10,12 +10,10 @@ import { saveToStorage } from '../../services/storage.js'
 import { loadStrings } from '../../services/i18n.js'
 import * as seerrApi from '../../services/seerrApi.js'
 import { api, getApiKey, getAuthHeader, getServerType, getServerUrl, getUserId } from '../../services/jellyfinApi.js'
-import { findPlexMoonbase, plexMoonbaseBase } from '../../services/plexMoonbase.js'
-import { watchParty } from '../../services/siloWatchParty.js'
 import { fetchWithTimeout } from '../../utils/fetchTimeout.js'
 import { getDeviceCapabilities, getDeviceProfile, clearCapabilitiesCache } from '../../services/deviceProfile.js'
 import { NOTIFICATION_PREF_DEFAULTS, loadNotificationPrefs, setNotificationPref, subscribeNotificationPrefs } from '../../services/notificationPrefs.js'
-import { isRoku, isTizen, isVega, isWebOS, isXbox } from '../../platform.js'
+import { isTizen } from '../../platform.js'
 import { isSignInPinEnabled, signInPinFor } from '../../utils/signInPin.js'
 import { beginRerun } from '../../utils/setupWizardGate.js'
 import { bareId } from '../../utils/libraryScopeRules.js'
@@ -33,7 +31,7 @@ import { MAX_SUBTITLE_DOWNLOAD_LANGUAGES } from '../../ui/components/modals/remo
 
 const pickedIds = (ids) => (Array.isArray(ids) ? ids.map(bareId).filter((id, i, all) => all.indexOf(id) === i) : [])
 const asOptions = (items) => items.map((item) => ({ value: item.Id, label: item.Name }))
-// Libraries new media can come from, so music and books aren't offered. Moonbase for Plex knows a
+// Libraries new media can come from, so music and books aren't offered.  knows a
 // library by its bare section key.
 const NEW_MEDIA_LIBRARY_TYPES = ['movies', 'tvshows', 'mixed', '']
 const newMediaLibrariesOf = (libraries) =>
@@ -93,11 +91,8 @@ const openWhenLoaded = async (page, load, checklistOf) => {
 
 // Whether this viewer gets any poster labels here, so the switch shows only when it would do something.
 const readPosterLabels = async () => {
-  const type = getServerType()
-  if (!getServerUrl() || (type !== 'jellyfin' && type !== 'emby' && type !== 'plex')) return false
-  if (type === 'plex' && !(await findPlexMoonbase(getServerUrl(), getApiKey()))) return false
-  const base = type === 'plex' ? plexMoonbaseBase(getServerUrl()) : getServerUrl()
-  const response = await fetchWithTimeout(`${base}/Moonfin/PosterBadges/Items?profile=tv`, { headers: { Authorization: getAuthHeader() } }, 30000)
+  if (!getServerUrl()) return false
+  const response = await fetchWithTimeout(`${getServerUrl()}/Moonfin/PosterBadges/Items?profile=tv`, { headers: { Authorization: getAuthHeader() } }, 30000)
   if (!response.ok) return false
   const body = await response.json()
   return !!(body && body.enabled === true)
@@ -108,7 +103,6 @@ const blank = () => ({
   caps: null,
   serverVersion: null,
   seerr: seerrState(),
-  accounts: [],
   activeKey: '',
   hasLiveTv: true,
   hasLibrary: false,
@@ -119,7 +113,6 @@ const blank = () => ({
   notificationTest: '',
   achievements: { available: false, socialAvailable: false },
   romm: null,
-  watchParties: { moonbase: false, needsMoonbase: false, turnedOff: false },
   ratingsResetArmed: false,
 })
 
@@ -157,12 +150,6 @@ export const loadCtx = (page) => {
       page.loaded++
     }, LOADED_MS)
   }
-  auth.loadServers().then(({ all, unique, active }) => {
-    data.accounts = all
-    data.active = active
-    data.hasMultipleServers = unique.filter((entry) => entry.userCount > 0).length > 1
-    done()
-  })
   getDeviceCapabilities()
     .then((caps) => {
       data.caps = caps
@@ -219,22 +206,6 @@ export const loadCtx = (page) => {
       done()
     })
     .catch(() => {})
-  // What hosts parties here, which picks the Watch Parties rows.
-  // Emby and Plex have no SyncPlay to fall back on, so they say what's missing or that it's off.
-  const partyBackend = watchParty.backend()
-  if (partyBackend) {
-    Promise.all([watchParty.available(), watchParty.config()])
-      .then(([available, config]) => {
-        const onMoonbase = partyBackend === 'moonbase'
-        data.watchParties = {
-          moonbase: onMoonbase && !!available,
-          needsMoonbase: onMoonbase && !config && getServerType() !== 'jellyfin',
-          turnedOff: onMoonbase && !!config && config.enabled === false,
-        }
-        done()
-      })
-      .catch(() => {})
-  }
   LOADERS.forEach((load) => {
     try {
       load(page, data, done)
@@ -266,12 +237,7 @@ export const buildCtx = (page, s, version) => {
     hasLibrary: data.hasLibrary,
     posterLabelsAvailable: !!(s.useMoonfinPlugin && data.posterLabels),
     serverType: getServerType(),
-    isWebOS: isWebOS(),
     isTizen: isTizen(),
-    isVega: isVega(),
-    isXbox: isXbox(),
-    isRoku: isRoku(),
-    consoleDolbyVision: !!(data.caps && data.caps.consoleDolbyVision),
     serverUrl: getServerUrl(),
     serverVersion: data.serverVersion,
     availableThemes: Object.values(getAvailableThemes()),
@@ -279,14 +245,10 @@ export const buildCtx = (page, s, version) => {
     ratingsResetArmed: data.ratingsResetArmed,
     signInPin: signInPinFor(s, getUserId()),
     calendarLibraries: data.calendarLibraries,
-    watchParties: data.watchParties,
     notificationPrefs: data.notificationPrefs,
     notificationUnread: data.notificationUnread,
     notificationTest: data.notificationTest,
     newMediaLibraries: newMediaLibrariesOf(data.libraries),
-    accounts: data.accounts,
-    activeServer: data.active,
-    hasMultipleServers: !!data.hasMultipleServers,
     data,
     actions,
   }
@@ -518,10 +480,6 @@ const makeActions = (page, data) => {
     },
     // Seven presses of the Version row open After Hours.
     pressVersion: () => import('../AfterHours/trigger.js').then((m) => m.pressVersion()),
-    // The Device Probe is a page the Xbox build puts beside the app (xbox/probe.mjs). It's only
-    // offered to a signed in user, since its report goes to the server.
-    openDeviceProbe: isXbox() && getServerUrl() && getApiKey() ? () => import('../../utils/deviceProbe.js').then((m) => m.openDeviceProbe()) : null,
-    openWatchParties: () => page.$router.to('/party'),
     // The language reaches the server on a debounce, so the reload waits for it.
     changeLanguage: async (locale) => {
       await saveToStorage('settings', settings.all())

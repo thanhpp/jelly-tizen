@@ -1,4 +1,4 @@
-// What Radarr or Sonarr's own queue says about one title, read through Moonbase. Seerr only
+// What Radarr or Sonarr's own queue says about one title, read through the plugin. Seerr only
 // passes the queue along for servers with Enable Scan on and drops the arr's messages, so
 // this is where a stuck download's reason, a title the arr can't find and the release an
 // admin can swap out come from. Every value here assumes a 200 from the plugin. Any other

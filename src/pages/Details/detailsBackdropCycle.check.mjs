@@ -1,5 +1,4 @@
-// Details backdrop cycling: the backdrops a page shows, their order and timing, and a Silo series' backdrops
-// learned from an episode.   node --conditions=browser src/pages/Details/detailsBackdropCycle.check.mjs
+// Details backdrop cycling: the backdrops a page shows, their order and timing.   node --conditions=browser src/pages/Details/detailsBackdropCycle.check.mjs
 import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
 
@@ -15,8 +14,6 @@ registerHooks({
 // URLs as a modern engine builds them. utils/jpegFormat.check.mjs covers the legacy ones.
 globalThis.createImageBitmap = () => {}
 const { backdropIntervalMs, borrowedBackdropUrl, createBackdropCycler, detailBackdropUrls, glassBackdropUrl } = await import('./detailsBackdropCycle.js')
-const { siloItemToBaseItem } = await import('../../services/siloMapper.js')
-const { registerSiloImage, registerSiloServer, siloImageTagFor } = await import('../../utils/siloUrls.js')
 
 assert.equal(backdropIntervalMs(5000), 5000)
 assert.equal(backdropIntervalMs('30000'), 30000)
@@ -90,20 +87,5 @@ assert.equal(cycler.sync([], true, 15000), '')
 assert.equal(cycler.sync(urls, false, 5000), 'a')
 cycler.stop()
 assert.equal(ticks, null)
-
-// A Silo episode carries its series' backdrops, which fill the series' empty slots, so its page shows them all.
-const silo = 'http://silo'
-registerSiloServer(silo)
-const images = {
-  register: (itemId, type, url, index = 0) => registerSiloImage(silo, itemId, type, url, index),
-  tagFor: (itemId, type, index = 0) => siloImageTagFor(silo, itemId, type, index),
-}
-images.register('show', 'Backdrop', '/art/own.jpg', 0)
-const episode = siloItemToBaseItem(
-  { id: 'ep', content_id: 'ep', type: 'episode', title: 'Pilot', series_id: 'show', backdrop_urls: ['/art/b0.jpg', '/art/b1.jpg', '/art/b2.jpg'] },
-  { images, type: 'episode' },
-)
-assert.deepEqual(episode.BackdropImageTags, [])
-assert.deepEqual(detailBackdropUrls(silo, episode), ['http://silo/art/own.jpg', 'http://silo/art/b1.jpg', 'http://silo/art/b2.jpg'])
 
 console.log('detailsBackdropCycle ok')

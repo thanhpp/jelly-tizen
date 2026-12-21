@@ -6,14 +6,14 @@ import $L from '../../services/i18n.js';
 import {FAVORITE_ROW_IDS, isExternalRowAvailable, isPluginSourcedRow, isRowEnabledBySetting} from '../../utils/homeRowGates.js';
 import {CHART_ROWS} from '../../utils/homeLayout.js';
 import {getServerType} from '../../services/jellyfinApi.js';
-import {isActiveServerRow, isPickedRow, isPickedRowShown, isSameServer, isSeerrSliderRow, otherSavedServerKeys} from '../../utils/pickedRows.js';
+import {isPickedRow, isPickedRowShown, isSeerrSliderRow} from '../../utils/pickedRows.js';
 import {isSliderRowLive} from '../../utils/seerrSliders.js';
 
 const LIVE_TV_ROW_IDS = ['livetv', 'onnow', 'activerecordings'];
 
-export const isHomeRowVisibleByGates = (row, settings, serverHasLiveTv = true, serverUrl, pluginInfo = null, others = null) => {
-	if (isPickedRow(row)) return isPickedRowShown(row, settings, serverUrl, getServerType(), others);
-	if (isSeerrSliderRow(row)) return Boolean(settings.useMoonfinPlugin) && isActiveServerRow(row.serverUrl, serverUrl, others) && isSliderRowLive(row);
+export const isHomeRowVisibleByGates = (row, settings, serverHasLiveTv = true, pluginInfo = null) => {
+	if (isPickedRow(row)) return isPickedRowShown(row, settings);
+	if (isSeerrSliderRow(row)) return Boolean(settings.useMoonfinPlugin) && isSliderRowLive(row);
 	if (!serverHasLiveTv && LIVE_TV_ROW_IDS.includes(row.id)) return false;
 	const external = isExternalRowAvailable(row.id, {settings, pluginInfo, serverType: getServerType()});
 	if (external !== null) return external;
@@ -51,11 +51,8 @@ export const homeRowSource = (row) => {
 // The editor leaves an outside list's source to its group and subtitle
 export const editorRowName = (name) => name.replace(/^(IMDb|TMDB|TMDb) /, '');
 
-export const pickedRowLabel = (row, serverUrl, servers) => {
-	if (row.source === 'server') return $L('Silo Home row');
+export const pickedRowLabel = (row) => {
 	if (row.source === 'genres') return $L('Genres row');
 	if (row.source === 'playlists') return $L('Playlists row');
-	if (isActiveServerRow(row.serverUrl, serverUrl, otherSavedServerKeys(serverUrl, servers))) return $L('Collections row');
-	const server = (servers || []).find((entry) => isSameServer(entry.url, row.serverUrl));
-	return $L('Collections row from {server}').replace('{server}', server?.name || row.serverUrl);
+	return $L('Collections row');
 };

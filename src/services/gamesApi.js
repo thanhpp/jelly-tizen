@@ -1,24 +1,17 @@
-// Client for the Moonbase plugin's retro games (EmulatorJS) routes under /Moonfin/Games.
+// Client for the server plugin's retro games (EmulatorJS) routes under /Moonfin/Games.
 // JSON calls go through platformFetch, the webOS TLS proxy for Let's Encrypt servers, so metadata
 // and the settings blob work on old webOS. BIOS files and save states always use native fetch,
 // since the proxy is text-only, so old webOS with a Let's Encrypt server can't load them.
 
 import {getServerUrl, getAuthHeader, getApiKey, getTokenParam, getServerType} from './jellyfinApi';
 import {legacyAuthHeader} from '../utils/serverRoutes';
-import {corsFreeFetch, platformFetch} from './secureFetch';
+import {platformFetch} from './secureFetch';
 import {fetchWithTimeout} from '../utils/fetchTimeout';
-import {findPlexMoonbase, plexMoonbaseBase} from './plexMoonbase';
 
 // A stable per-user id for the global settings blob, since settings aren't per game.
 const SETTINGS_ID = 'moonfin-global';
 
-// Plex can't run plugins, so its games come from Moonbase for Plex beside it, which takes the Plex token the same ways.
-// Its JSON calls go the way every Plex request does, through the shell on Fire TV. The ROM, saves, settings and player
-// page keep the page's own requests, which the companion lets any origin make.
-const base = () => {
-	const server = (getServerUrl() || '').replace(/\/+$/, '');
-	return getServerType() === 'plex' ? plexMoonbaseBase(server) : server;
-};
+const base = () => (getServerUrl() || '').replace(/\/+$/, '');
 const authHeaders = () => {
 	const h = getAuthHeader();
 	return {Authorization: h, ...legacyAuthHeader(getServerType(), h)};
@@ -28,7 +21,7 @@ const enc = encodeURIComponent;
 const jsonRequest = async (path, {method = 'GET', body, timeout = 20000} = {}) => {
 	const headers = {...authHeaders(), Accept: 'application/json'};
 	if (body !== undefined) headers['Content-Type'] = 'application/json';
-	const res = await (getServerType() === 'plex' ? corsFreeFetch : platformFetch)(`${base()}/Moonfin/Games/${path}`, {
+	const res = await platformFetch(`${base()}/Moonfin/Games/${path}`, {
 		method,
 		headers,
 		body: body === undefined ? undefined : JSON.stringify(body)
@@ -43,13 +36,7 @@ const jsonRequest = async (path, {method = 'GET', body, timeout = 20000} = {}) =
 	return text ? JSON.parse(text) : null;
 };
 
-// Moonbase for Silo has no games, and Silo answers an unknown path with its web app. On Plex the companion is found first,
-// so every address built after this uses it.
-export const getLibraries = async () => {
-	if (getServerType() === 'silo') return [];
-	if (getServerType() === 'plex' && !(await findPlexMoonbase(getServerUrl(), getApiKey()))) return [];
-	return jsonRequest('Libraries');
-};
+export const getLibraries = () => jsonRequest('Libraries');
 export const getSystems = (libraryId) => jsonRequest(`${enc(libraryId)}/Systems`);
 export const getGames = (libraryId, system) =>
 	jsonRequest(`${enc(libraryId)}/Games${system ? `?system=${enc(system)}` : ''}`);

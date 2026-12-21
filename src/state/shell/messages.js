@@ -4,7 +4,6 @@
 import * as seerrApi from '../../services/seerrApi.js'
 import { parseServerMessages } from '../../services/serverMessages.js'
 import { getFromStorage, saveToStorage } from '../../services/storage.js'
-import { getActiveServer } from '../../services/multiServerManager.js'
 import { getApiKey, getServerUrl, getUserId } from '../../services/jellyfinApi.js'
 import { checkSeerr } from '../seerr.js'
 import { shell, shellApp } from './shellState.js'
@@ -17,8 +16,8 @@ let read = []
 let scope = null
 
 // One scope per server and user, so the next viewer doesn't inherit this one's read marks.
-const scopeKeyFor = (serverId, userId, serverUrl) => {
-  const server = serverId || (serverUrl || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '_')
+const scopeKeyFor = (userId, serverUrl) => {
+  const server = (serverUrl || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '_')
   if (!server) return null
   return userId ? `${server}_${userId}` : server
 }
@@ -58,10 +57,9 @@ export const markPopupsRead = () => {
 }
 
 export const loadMessages = async () => {
-  const server = await getActiveServer().catch(() => null)
   const serverUrl = getServerUrl()
   const token = getApiKey()
-  const next = scopeKeyFor(server && server.serverId, getUserId(), serverUrl)
+  const next = scopeKeyFor(getUserId(), serverUrl)
   scope = next
   list = []
   read = []

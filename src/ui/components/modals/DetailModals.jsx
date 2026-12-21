@@ -62,30 +62,13 @@ const describeError = (err) => {
   if (status) return `HTTP ${status}`
   return (err && err.message) || 'HTTP error'
 }
-// Silo's own hide holds on every device and keeps the resume point, so Home reads its rows again and
-// nothing is kept on this device. When Silo can't hide it, the hide on this device stands in.
-const hiddenBySilo = async (serverType, hide) => {
-  if (serverType !== 'silo') return false
-  const account = `${getUserId()}@${getServerUrl()}`
-  try {
-    await hide()
-  } catch (e) {
-    // Another account signed in meanwhile: its hidden lists aren't the ones this hide was for.
-    if (`${getUserId()}@${getServerUrl()}` !== account) return true
-    console.warn('[menu] Silo hide failed, hiding on this device:', describeError(e))
-    return false
-  }
-  browseRefresh({ continueWatching: true })
-  return true
-}
-// Emby and Plex take an item off resume and keep its progress. Jellyfin can only clear the play
+// Emby takes an item off resume and keeps its progress. Jellyfin can only clear the play
 // state, and audio is always cleared. A watched item keeps its watched state and play count, so the
-// hide on this device is all it gets there, as on Silo when its own hide failed.
+// hide on this device is all it gets there.
 const isAudio = (item) => item.Type === 'Audio' || item.Type === 'AudioBook' || item.MediaType === 'Audio'
 // Quiet unless told otherwise, since the hide on this device covers a failure.
 const hideFromResume = (a, item, serverType, quiet = true) => {
-  if (serverType === 'silo') return Promise.resolve()
-  if ((serverType === 'emby' || serverType === 'plex') && !isAudio(item)) return a.hideFromResume(item.Id).catch(() => {})
+  if (serverType === 'emby' && !isAudio(item)) return a.hideFromResume(item.Id).catch(() => {})
   if (item.UserData && item.UserData.Played) return Promise.resolve()
   return a.setWatched(item.Id, false).catch((e) => {
     if (!quiet) throw e
@@ -173,13 +156,12 @@ export default function DetailModals(props) {
     const type = getServerType()
     const sameServer = !item._serverUrl || item._serverUrl === serverUrl
     const canManageCollections =
-      !((type === 'jellyfin' || type === 'plex') && sameServer) || Boolean(user && user.Policy && (user.Policy.EnableCollectionManagement || user.Policy.IsAdministrator))
+      !(type === 'jellyfin' && sameServer) || Boolean(user && user.Policy && (user.Policy.EnableCollectionManagement || user.Policy.IsAdministrator))
     const m = { item, ctx, playlists: getCachedPlaylistsContaining(item, mctx), collections: getCachedCollectionsContaining(item, mctx) }
     const actionsOf = () =>
       itemMenuActions(item, {
         isAdmin: ctx.isAdmin,
         isJellyfin: (item._serverType || type) === 'jellyfin',
-        isSilo: (item._serverType || type) === 'silo' && sameServer,
         canManageCollections,
         inCollection: Boolean(ctx.collection),
         playlist: ctx.playlist || null,
@@ -222,7 +204,7 @@ export default function DetailModals(props) {
   }
   const runMenuAction = async (id, item, ctx, m) => {
     const ud = item.UserData || {}
-    // Read as it's written: Silo's hide is awaited first, and another hide or a sync can land meanwhile.
+    // Read as it's written, since another hide or a sync can land meanwhile.
     const hide = (name, key) => JSON.stringify({ ...parseHiddenMap(settings.get(name)), [key]: new Date().toISOString() })
     try {
       if (id === 'play' || id === 'restart') p.playCard(item, id === 'restart')
@@ -231,25 +213,21 @@ export default function DetailModals(props) {
       else if (id === 'favorite') await api.setFavorite(item.Id, !ud.IsFavorite)
       else if (id === 'hideContinueWatching') {
         const type = item._serverType || getServerType()
-        if (!(await hiddenBySilo(type, () => api.hideFromResume(item.Id, item)))) {
-          settings.set('hiddenContinueWatchingItems', hide('hiddenContinueWatchingItems', item.SeriesId || item.Id))
-          // Home's rows filter this device's list, so they read again before the server answers.
-          browseRefresh({ continueWatching: true })
-          // Continue Listening has no list on this device, so it reads again once the server has
-          // cleared the play state, and a failed clear is reported so it can be tried again.
-          await hideFromResume(api, item, type, !isAudio(item))
-          if (isAudio(item)) browseRefresh({ continueWatching: true })
-        }
+        settings.set('hiddenContinueWatchingItems', hide('hiddenContinueWatchingItems', item.SeriesId || item.Id))
+        // Home's rows filter this device's list, so they read again before the server answers.
+        browseRefresh({ continueWatching: true })
+        // Continue Listening has no list on this device, so it reads again once the server has
+        // cleared the play state, and a failed clear is reported so it can be tried again.
+        await hideFromResume(api, item, type, !isAudio(item))
+        if (isAudio(item)) browseRefresh({ continueWatching: true })
       } else if (id === 'hideNextUp') {
         const type = item._serverType || getServerType()
-        if (!(await hiddenBySilo(type, () => api.hideFromNextUp(item)))) {
-          settings.update({
-            hiddenNextUpSeries: hide('hiddenNextUpSeries', item.SeriesId),
-            hiddenContinueWatchingItems: hide('hiddenContinueWatchingItems', item.SeriesId),
-          })
-          browseRefresh({ continueWatching: true })
-          await hideFromResume(api, item, type)
-        }
+        settings.update({
+          hiddenNextUpSeries: hide('hiddenNextUpSeries', item.SeriesId),
+          hiddenContinueWatchingItems: hide('hiddenContinueWatchingItems', item.SeriesId),
+        })
+        browseRefresh({ continueWatching: true })
+        await hideFromResume(api, item, type)
       } else if (id === 'addToCollection') h.openAddTo('collection', item)
       else if (id === 'addToPlaylist') h.openAddTo('playlist', item)
       else if (id === 'removeFromCollection') {

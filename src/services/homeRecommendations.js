@@ -157,7 +157,7 @@ function scoreCandidate(candidate, ctx) {
 }
 
 // The scorer only queries films and shows as candidates, so those are the only seeds it can
-// answer for. Moonbase draws the same line, and an episode or a book keeps the server's own row.
+// answer for. the plugin draws the same line, and an episode or a book keeps the server's own row.
 export const canScoreSeedLocally = (seed) => seed.Type === 'Movie' || seed.Type === 'Series';
 
 // Local recommender. Pulls candidates that share the seed's genres, tags or

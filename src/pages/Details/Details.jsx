@@ -17,9 +17,7 @@ import { textWidth, whenReady, wrapLines } from '../../ui/components/details/mea
 import { getServerType, getServerUrl, getApiKey } from '../../services/jellyfinApi.js'
 import * as userDataSync from '../../services/userDataSync.js'
 import { withoutBlockedItems } from '../../services/parentalControls.js'
-import { startServerShuffle } from '../../services/serverShuffle.js'
 import { buildDisplayRatings, fetchEpisodeRatings, fetchRatings, getContentType, getTmdbId, isMdblistEnabled, isRatingSourceEnabled } from '../../services/mdblistApi.js'
-import { searchesForTrailer } from '../../services/youtubeTrailer.js'
 import { formatDetailReleaseDate } from '../../utils/dateFormat.js'
 import { formatDuration, getBackdropId, getImageUrl, getLogoUrl } from '../../utils/helpers.js'
 import { formatFileSize } from '../../utils/formatFileSize.js'
@@ -36,7 +34,6 @@ import { fetchPrerolls } from '../../utils/cinemaMode.js'
 import { all } from '../../state/settings.js'
 import { getActivePage } from '../../state/pages.js'
 import { getStore, toast } from '../../state/store.js'
-import * as party from '../../state/watchParty.js'
 import { shellApp } from '../../state/shell/shellState.js'
 import { browseRefresh, onBrowseRefresh } from '../../state/browseCache.js'
 import { playThemeMusic, releaseThemeMusic } from '../../state/themeMusic.js'
@@ -69,9 +66,6 @@ import {
 import { idleSeerr, loadSeerrOverlay } from './seerr.js'
 import { isSeerrOnlyItem } from '../../utils/seerrTarget.js'
 import { seerrPersonCards } from './seerrPersonCredits.js'
-import { copyKey } from '../../utils/mergedCopies.js'
-import { pickCopy } from '../../ui/components/modals/MergedCopyPicker.jsx'
-import { loadServerCopies } from './serverCopies.js'
 import { bookSeriesFor, openBookSeries } from './bookSeries.js'
 import { detailsData, playRoute, withServer } from '../../state/libraryRoutes.js'
 import { bookReader } from '../../utils/books.js'
@@ -146,7 +140,7 @@ const plain = (tx) => (tx.rich ? String(tx.text).replace(/^\[i\]/, '').replace(/
 const offersTrailer = (it) =>
   isSeerrOnlyItem(it)
     ? (it.RemoteTrailers || []).length > 0
-    : it.LocalTrailerCount > 0 || (it.RemoteTrailers || []).length > 0 || it.Type === 'Series' || (it.Type === 'Movie' && searchesForTrailer(it, getServerType()))
+    : it.LocalTrailerCount > 0 || (it.RemoteTrailers || []).length > 0 || it.Type === 'Series'
 
 export default function Details(props) {
   const store = getStore()
@@ -240,7 +234,6 @@ export default function Details(props) {
     m.chosen = { audio: false, subtitle: false }
     m.seerr = idleSeerr()
     m.seerrDone = false
-    m.copies = null
     m.ratings = []
     m.ratingsDone = false
     m.companies = null
@@ -337,11 +330,6 @@ export default function Details(props) {
     m.item = item
     // Whether a recording is someone else's decides Add to My Recordings, which follows a moment later.
     if (!item.IsFolder && ownersCoverServer(m.srv)) lookupOwners({ itemIds: [item.Id] })
-    loadServerCopies(item, props.card, s, ctx.alive).then((copies) => {
-      if (!ctx.alive() || !copies) return
-      m.copies = copies
-      paintSoon()
-    })
     // The intros are asked for now, so Play finds them waiting. fetchPrerolls skips when Cinema Mode is off.
     m.prerolls = isSeerrOnlyItem(item) ? null : { id: item.Id, p: fetchPrerolls(m.api, item, all()) }
     showNav()
@@ -724,7 +712,6 @@ export default function Details(props) {
       .trim()
     const tagline = detailTagline(it, showsSection)
     m.claimable = canClaimItem(it, m.srv)
-    const partyRoom = party.watchParty.state().room
     const actionInput = {
       item: it,
       settings: s,
@@ -736,10 +723,7 @@ export default function Details(props) {
       hasMultipleAudio: supportsSelection && audioStreams.length > 1,
       supportsMediaSourceSelection: supportsSelection,
       hasTrailer,
-      // Silo and Moonbase rooms go under the same Watch Parties switch as SyncPlay, and only a room's host picks for it.
-      // A group or room lives on the active server, so an item opened from another server isn't offered to it.
-      inSyncPlayGroup: s.syncplayEnabled !== false && !!store.watchPartyActive && (!partyRoom || !!partyRoom.isHost) && server === getServerUrl(),
-      showsPersonalRating: isRatableItemType(t) && getServerType() !== 'plex',
+      showsPersonalRating: isRatableItemType(t),
       ratingStyle,
       ratingIntervals: ratingIntervalsOn(getServerType(), s.personalRatingIntervals),
       canAddToCollection: COLLECTION_ITEM_TYPES.indexOf(t) >= 0,
@@ -751,7 +735,6 @@ export default function Details(props) {
       isReadableBook: t === 'Book' && !!bookReader(it),
       offersStreamOptions: supportsSelection && !isKidsMode(s),
       bookSeriesItem: m.bookSeries,
-      serverName: m.copies ? m.copies.self._serverName || $L('Server') : '',
     }
 
     m.input = actionInput
@@ -1117,54 +1100,6 @@ export default function Details(props) {
     if (it) open(it)
   }
 
-  // In a SyncPlay group, Play already queues the title for the group. A Silo or Moonbase room shows up as a group too,
-  // so with a room, or with neither, the title is picked for the room, opening one when there's none. A room plays
-  // files, so a series or season stands for the episode Play would start.
-  let picking = false
-  const watchWithGroup = async (pick) => {
-    const it = pick || m.item
-    const room = party.watchParty.state().room
-    if (party.isInGroup() && !room) {
-      if (pick) playPick(pick, false)
-      else play()
-      const g = party.state().group
-      toast($L('Syncing playback to {groupName}').replace('{groupName}', (g && g.GroupName) || $L('SyncPlay Group')))
-      return
-    }
-    // A second press while the room is still being made would make another.
-    if (picking) return
-    picking = true
-    try {
-      const suggested = !!(room && room.isVoting) && it.Type === 'Movie'
-      const target = it.Type === 'Series' || it.Type === 'Season' ? await (pick ? seasonTarget(pick) : episodeTarget()) : it
-      if (!target) {
-        toast($L('No episodes found'))
-        return
-      }
-      // The room plays the version picked on this page when the title is the page's own and has more than one.
-      const version = target === it && (it.MediaSources || []).length > 1 ? streamPicks(pick).mediaSourceId : null
-      const picked = await party.watchParty.pick(target, version)
-      if (!picked) {
-        toast(party.watchParty.state().error || $L('Unable to pick this for the Watch Party'))
-        return
-      }
-      toast(suggested ? $L('Added to the Watch Party vote') : $L('Picked for the Watch Party'))
-      const app = shellApp()
-      if (app && app.openParty) app.openParty()
-    } finally {
-      picking = false
-    }
-  }
-
-  // The picked server's copy opens in this page's place, or in a Quick Look drawer's.
-  const switchServer = async () => {
-    const c = m.copies
-    const copy = c && (await pickCopy(c.card, c.self))
-    if (!copy || copyKey(copy) === copyKey(c.self)) return focusZone(untrack(zone))
-    if (props.quickLook && props.onQuickLookClose) props.onQuickLookClose()
-    router.to(`/details/${copy.Id}`, detailsData(copy), { replace: true })
-  }
-
   // Marquee hands in the episode or season it has picked as `target`, and the action and the
   // answers of the modal it opens go to that. Every other style leaves it out.
   const runAction = (id, target) => {
@@ -1173,7 +1108,6 @@ export default function Details(props) {
     const tg = m.actTarget
     const it = tg || m.item
     if (id === 'resume') playOwn(true, tg)
-    else if (id === 'watchWithGroup') watchWithGroup(tg)
     else if (id === 'play') tg ? playPick(tg, false) : play()
     else if (id === 'shuffle') shuffle(tg)
     else if (id === 'goToSeries' && it.Type === 'Book') {
@@ -1183,7 +1117,6 @@ export default function Details(props) {
     } else if (id === 'goToSeries') router.to(`/details/${it.SeriesId}`, detailsData(props.server))
     else if (id === 'version' || id === 'audio' || id === 'subtitles')
       modal('openTracks', id, { item: it, tracks: holderOf(tg).tracks, preferExternal: settings().preferExternalSubtitles === true })
-    else if (id === 'server') switchServer()
     else if (id === 'trailer') modal('openTrailer', it)
     else if (id === 'watched' || id === 'favorite') toggle(id, tg)
     else if (id === 'personalRating') modal('openRating', it, normalizeRatingStyle(settings().personalRatingStyle), ratingIntervalsOn(getServerType(), settings().personalRatingIntervals))
@@ -1496,8 +1429,7 @@ export default function Details(props) {
     router.to(`/player/${target.Id}`, { startPositionTicks: ticks, resume: !!resume, ...(extra || {}), ...detailsData(props.server) })
   }
   // The version and the tracks picked here, in the player's shape. A track only goes along once
-  // it was picked here, so the player's language settings decide until then. Silo only keeps to the
-  // version once it was picked, so it can still play another when this TV can't play the default.
+  // it was picked here, so the player's language settings decide until then.
   const streamPicks = (target) => {
     const h = holderOf(target)
     const it = h.item
@@ -1611,7 +1543,7 @@ export default function Details(props) {
         hasMultipleAudio: supportsSelection && audios.length > 1,
         supportsMediaSourceSelection: supportsSelection,
         hasTrailer: offersTrailer(it),
-        showsPersonalRating: isRatableItemType(t) && getServerType() !== 'plex',
+        showsPersonalRating: isRatableItemType(t),
         canAddToCollection: COLLECTION_ITEM_TYPES.indexOf(t) >= 0,
         canChangeArtwork: Boolean(m.admin) && ARTWORK_TYPES.indexOf(t) >= 0,
         canIdentify: Boolean(m.admin) && IDENTIFIABLE_TYPES.indexOf(t) >= 0,
@@ -1621,7 +1553,6 @@ export default function Details(props) {
         isReadableBook: false,
         offersStreamOptions: supportsSelection && !isKidsMode(settings()),
         bookSeriesItem: null,
-        serverName: '',
       },
     }
   }
@@ -1661,14 +1592,6 @@ export default function Details(props) {
     const L = m.lists
     const t = it.Type
     const episodes = target ? marqueeSeasonEpisodes(L.seriesEpisodes, target) : L.episodes
-    // Silo shuffles a show, season or collection itself, playing everything once before any repeats,
-    // and the queue grows as it goes. Anything it won't shuffle is shuffled here.
-    if (t === 'Series' || t === 'Season' || t === 'BoxSet') {
-      const served = await startServerShuffle(m.api, it).catch(() => null)
-      if (served && served.length) {
-        return playItem(served[0], false, { queue: served.map((x) => x.Id), serverShuffle: served[0]._serverShuffle })
-      }
-    }
     let pool = []
     if (t === 'Season' && episodes.length) pool = episodes
     else if (t === 'Series' || t === 'Season') {
@@ -1768,7 +1691,6 @@ export default function Details(props) {
   // differently: lay the page out again.
   createEffect(on(() => store.settingsVersion, () => m.item && paint(), { defer: true }))
   // Joining or leaving a group or a room shows or hides Watch with group.
-  createEffect(on(() => store.watchPartyActive, () => m.item && paintSoon(), { defer: true }))
   // The nav comes back each time this page is on top again, hidden only over a playlist.
   if (page) {
     createEffect(

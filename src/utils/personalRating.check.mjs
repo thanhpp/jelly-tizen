@@ -16,8 +16,6 @@ assert.equal(effectivePersonalRatingIntervals('thumbs', 41), 11)
 
 assert.equal(ratingIntervalsOn('jellyfin', 41), 41)
 assert.equal(ratingIntervalsOn('emby', 21), 21)
-assert.equal(ratingIntervalsOn('silo', 41), 11)
-assert.equal(ratingIntervalsOn('plex', 6), 11)
 
 assert.deepEqual([6, 11, 21].map((n) => personalRatingMaxDecimals('stars', n)), [0, 1, 2])
 assert.deepEqual([11, 21, 41].map((n) => personalRatingMaxDecimals('numeric', n)), [0, 1, 2])

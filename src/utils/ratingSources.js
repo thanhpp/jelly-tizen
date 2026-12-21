@@ -1,4 +1,4 @@
-// The Moonbase dashboard and the other Moonfin clients store a few rating source ids in
+// The the plugin dashboard and the other Moonfin clients store a few rating source ids in
 // camelCase, where this app uses lowercase. The send direction is this table's inverse so
 // the two can't drift apart.
 const SERVER_TO_LOCAL = {

@@ -7,7 +7,7 @@ import { fontFor, uiFont } from '../../ui/text.js'
 import { hex } from '../../ui/color.js'
 import * as gamesApi from '../../services/gamesApi.js'
 import serverLogger from '../../services/serverLogger.js'
-import { giveControllerToGame, initVideo, keepScreenOn, setupVisibilityHandler } from '../../services/video.js'
+import { initVideo, keepScreenOn, setupVisibilityHandler } from '../../services/video.js'
 import * as ejs from '../../utils/emulatorjs.js'
 import { gameStateKey, loadGameStateWithMigration, loadSram, saveSram } from '../../utils/gameSaves.js'
 import { KEYS, isBackKey } from '../../utils/keys.js'
@@ -200,7 +200,6 @@ export default function GamePlayer(props) {
   // Keep the TV screen awake while the game runs, and pause and save when the app is backgrounded,
   // since Tizen may kill it there.
   const holdScreen = () => {
-    giveControllerToGame(true)
     initVideo()
       .then(() => {
         if (my.closed) return
@@ -533,7 +532,6 @@ export default function GamePlayer(props) {
         // The platform module never loaded.
       }
     }
-    giveControllerToGame(false)
     // Best-effort save on the way out, skipped when Exit already saved.
     if (!my.exiting && my.game) {
       flushState()

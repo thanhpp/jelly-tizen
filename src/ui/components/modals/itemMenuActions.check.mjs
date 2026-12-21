@@ -13,14 +13,12 @@ assert.equal(hides(inProgress, { isJellyfin: false }), true)
 
 // A rewatch (Played with a position) can be hidden on every server. Where the server can't take it
 // off resume and keep it watched, the hide on the device is all it gets.
-assert.equal(hides(rewatch, { isSilo: true, isJellyfin: false }), true)
 assert.equal(hides(rewatch, { isJellyfin: false }), true)
-assert.equal(hides({ ...rewatch, Type: 'Audio' }, { isSilo: true, isJellyfin: false }), true)
 assert.equal(hides(rewatch, { isJellyfin: true }), true)
 assert.equal(hides({ ...rewatch, Type: 'Audio' }, { isJellyfin: false }), true)
 
 // No position, nothing to hide.
-assert.equal(hides({ ...rewatch, UserData: { Played: true } }, { isSilo: true, isJellyfin: false }), false)
+assert.equal(hides({ ...rewatch, UserData: { Played: true } }, { isJellyfin: false }), false)
 
 // Restart only with a position. A rewatch can be marked watched and unwatched, a finished one
 // only unwatched, a fresh one only watched.

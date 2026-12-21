@@ -62,7 +62,7 @@ export const routeForLibrary = (lib) => {
 // Where a card opens, by item type. Returns [path, data].
 export const routeForItem = (item) => {
   if (!item) return ['/home', {}]
-  // A Moonbase game from a Home row, which carries its library.
+  // A plugin game from a Home row, which carries its library.
   if (item.isGame && item._library) return [gamePath(item._library.Id, item.id), { game: item }]
   switch (item.Type) {
     case 'MusicAlbum':

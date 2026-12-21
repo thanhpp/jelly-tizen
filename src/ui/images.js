@@ -2,7 +2,6 @@
 // served without auth, so the renderer can load them straight from the server.
 import { getImageUrl, getBackdropId, jpegFormat } from '../utils/helpers.js'
 import { getServerUrl } from '../services/jellyfinApi.js'
-import { isSiloServer, siloImageUrl } from '../utils/siloUrls.js'
 
 const server = () => getServerUrl()
 
@@ -54,9 +53,7 @@ export const logoUrl = (item, maxWidth = 600) => {
   return ''
 }
 
-// Silo's own API has no /Users/{id}/Images route.
 export const userImageUrl = (serverUrl, userId, tag) => {
   if (!tag) return ''
-  if (isSiloServer(serverUrl)) return siloImageUrl(serverUrl, userId, 'Primary') || ''
   return `${serverUrl}/Users/${userId}/Images/Primary?maxHeight=200&quality=90&tag=${tag}`
 }

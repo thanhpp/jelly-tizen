@@ -11,7 +11,6 @@ import { virtualGridLayout } from '../../ui/components/library/tileGridMath.js'
 import { focusMs, slideMs } from '../../ui/components/library/motion.js'
 import { fontsReady, textWidth } from '../../ui/components/library/measure.js'
 import { goHome } from '../../ui/components/library/goHome.js'
-import { unifiedMode } from '../../ui/components/library/multiServer.js'
 import { displayFont, displaySpacing, fontFor, hasDisplayFace, uiFont } from '../../ui/text.js'
 import { shadowColor, theme, themeColorKey } from '../../ui/theme.js'
 import { hex } from '../../ui/color.js'
@@ -19,7 +18,6 @@ import { reactive } from '../../state/reactive.js'
 import { getStore } from '../../state/store.js'
 import { router } from '../../app/router.js'
 import { api, getServerUrl } from '../../services/jellyfinApi.js'
-import * as connectionPool from '../../services/connectionPool.js'
 import { getFromStorage, saveToStorage } from '../../services/storage.js'
 import { getBackdropId, getImageUrl } from '../../utils/helpers.js'
 import { capitalize, cycleValue } from '../../utils/gridChrome.js'
@@ -28,8 +26,7 @@ import { menuHold } from '../../ui/components/modals/menuHold.js'
 import { shuffled } from '../../utils/shuffled.js'
 
 // Every movie and show genre as backdrop cards (/genres, or /genres/:id for one library). A genre
-// opens the library screen narrowed to it. In multi server mode the genres are every server's merged,
-// and one of them opens GenreBrowse across the servers.
+// opens the library screen narrowed to it.
 const SORT_OPTIONS = [
   { key: 'name-asc', label: 'Name (A-Z)' },
   { key: 'name-desc', label: 'Name (Z-A)' },
@@ -46,10 +43,6 @@ const VIEW_H = 874
 // focus zoom of the first and last columns.
 const GRID_X = 18
 const GRID_W = 1844
-const serverOf = (s) => ({
-  _serverUrl: s._serverUrl, _serverType: s._serverType, _serverAccessToken: s._serverAccessToken,
-  _serverUserId: s._serverUserId, _serverName: s._serverName, _serverId: s._serverId,
-})
 
 // The theme's looks: titles in its display face, spacing and text glow, accent titles with
 // accentSecondary captions, and edge-glow buttons and cards in its accent, the focused card ringed in
@@ -97,7 +90,7 @@ export default function Genres(props) {
 
   const loadLibraries = async () => {
     try {
-      const all = my.unified ? await connectionPool.getLibrariesFromAllServers() : ((await api.getLibraries()) || {}).Items || []
+      const all = ((await api.getLibraries()) || {}).Items || []
       my.libraries = all.filter((l) => l.CollectionType === 'movies' || l.CollectionType === 'tvshows')
     } catch (e) {
       console.error('Failed to load libraries:', e)
@@ -112,39 +105,11 @@ export default function Genres(props) {
     })
     const lib = my.lib
     try {
-      let list
-      let serverApi = api
-      if (my.unified && !lib) {
-        // Every server's genres, each with a backdrop from a random pool, since a merged genre has no
-        // one server to ask for its titles.
-        const genres = await connectionPool.getGenresFromAllServers()
-        let pool = []
-        try {
-          const random = await connectionPool.getRandomItemsFromAllServers('both', 30)
-          pool = random
-            .filter((it) => getBackdropId(it) !== null)
-            .map((it) => getImageUrl(it._serverUrl || getServerUrl(), getBackdropId(it), 'Backdrop', { maxWidth: 780, quality: 80 }))
-        } catch (e) {
-          console.warn('[Genres] Failed to fetch backdrop pool:', e)
-        }
-        if (gen !== my.gen) return
-        my.genres = genres.map((g, i) => ({
-          id: g.Id, name: g.Name, itemCount: g.ChildCount || 0, backdropUrl: pool.length ? pool[i % pool.length] : '', _unifiedGenre: true,
-        }))
-        st.loading = false
-        show()
-        return
-      } else if (my.unified && lib && lib._serverUrl) {
-        serverApi = connectionPool.getApiForItem(lib)
-        const res = serverApi ? await serverApi.getGenres(lib.Id) : null
-        list = ((res && res.Items) || []).map((g) => ({ ...g, ...serverOf(lib) }))
-      } else {
-        const res = await api.getGenres(lib ? lib.Id : undefined)
-        list = (res && res.Items) || []
-      }
+      const res = await api.getGenres(lib ? lib.Id : undefined)
+      const list = (res && res.Items) || []
       const group = !!settings.get('groupItemsIntoCollections')
       const used = {}
-      const server = (lib && lib._serverUrl) || getServerUrl()
+      const server = getServerUrl()
       const dataFor = async (genre) => {
         try {
           const params = {
@@ -159,7 +124,7 @@ export default function Genres(props) {
             Fields: 'BackdropImageTags,ParentBackdropImageTags,ParentBackdropItemId',
           }
           if (lib) params.ParentId = lib.Id
-          const r = serverApi ? await serverApi.getItems(params) : null
+          const r = await api.getItems(params)
           const count = (r && r.TotalRecordCount) || 0
           if (!count) return null
           // Each card takes a backdrop no other has taken, repeating one only when it has to.
@@ -169,7 +134,6 @@ export default function Genres(props) {
           return {
             id: genre.Id, name: genre.Name, itemCount: count,
             backdropUrl: chosen ? getImageUrl(server, chosen.id, 'Backdrop', { maxWidth: 780, quality: 80 }) : '',
-            ...serverOf(genre),
           }
         } catch (e) {
           console.error(`Failed to get data for genre ${genre.Name}:`, e)
@@ -275,7 +239,7 @@ export default function Genres(props) {
         rows.push({ kind: 'label', label: $L('Library') })
         rows.push({ kind: 'radio', id: 'genre-lib-all', value: '', label: $L('All Libraries'), selected: !my.lib })
         my.libraries.forEach((l, i) => rows.push({
-          kind: 'radio', id: `genre-lib-${i}`, lib: l, label: my.unified && l._serverName ? `${l.Name} (${l._serverName})` : l.Name,
+          kind: 'radio', id: `genre-lib-${i}`, lib: l, label: l.Name,
           selected: !!my.lib && my.lib.Id === l.Id,
         }))
       }
@@ -316,14 +280,8 @@ export default function Genres(props) {
       focusZone()
     }, 100)
   }
-  // A genre merged across servers goes to GenreBrowse, which asks every server, and one from another
-  // server opens the library screen on that server alone.
   const onGridSelect = (card) => {
     const g = card.raw
-    if (g._unifiedGenre) return router.to(`/genrebrowse/${g.id}`, { genre: g })
-    if (g._serverUrl) {
-      return router.to('/library/all', { genreName: g.name, library: { Id: null, Name: g.name, ...serverOf(g) } })
-    }
     router.to(my.lib ? `/library/${my.lib.Id}` : '/library/all', { genreName: g.name })
   }
 
@@ -341,7 +299,6 @@ export default function Genres(props) {
   onMount(async () => {
     my.sort = (await getFromStorage('genres_sortOrder')) || 'name-asc'
     my.size = (await getFromStorage('genres_cardSize')) || 'medium'
-    my.unified = await unifiedMode()
     await fontsReady()
     if (props.id) my.lib = (store.libraries || []).find((l) => l.Id === props.id) || null
     header()

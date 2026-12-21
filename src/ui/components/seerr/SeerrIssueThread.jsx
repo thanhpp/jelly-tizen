@@ -36,9 +36,7 @@ export default function SeerrIssueThread(props) {
   const inputFont = uiFont()
   const closeLabel = $L('Close')
   const sendLabel = $L('Send')
-  // Silo's admin replies to everyone who reported it.
-  const placeholder = () => (model().repliesToAll ? $L('Reply to everyone who reported this') : $L('Add a comment'))
-  const trackerNote = $L("Comments also go to the issue tracker your server's admins use.")
+  const placeholder = () => $L('Add a comment')
   let root
   let kb
   let alive = true
@@ -64,19 +62,14 @@ export default function SeerrIssueThread(props) {
     const comments = threadComments(issue)
     const last = comments[comments.length - 1]
     // The list takes what's left of 84% of the screen and keeps its first 120px either way.
-    // Silo can have comments off, which leaves the actions without the field.
-    const canComment = acts.canAct && !issue.commentsClosed
-    // Silo sends a viewer's comments to its issue tracker only when they were told so where they wrote it, so the
-    // note stays under the field rather than in a placeholder that gives way to the caret.
-    const sharedWithTracker = canComment && issue.commentsSharedWithTracker === true
-    const composeH = 54 + (sharedWithTracker ? 36 : 0)
+    const canComment = acts.canAct
+    const composeH = 54
     const fixed = 36 + 86 + 24 + (canComment ? 22 + composeH : 0) + (acts.canAct || acts.canDelete ? 22 + 58 : 0) + 36 + 2
     const listH = Math.max(120, Math.min(last ? last.y + last.h : 0, Math.floor(1080 * 0.84) - fixed))
     const h = fixed + listH
     const composeY = 1 + 36 + 86 + 24 + listH + 22
     const open = issue.status === ISSUE_STATUS.OPEN
-    // A Silo viewer takes back their own report, while Silo's admin deletes the issue with every report in it.
-    const deleteLabel = armed() ? $L('Press again to confirm') : issue.siloScope === 'report' ? $L('Withdraw Report') : $L('Delete Issue')
+    const deleteLabel = armed() ? $L('Press again to confirm') : $L('Delete Issue')
     const deleteW = acts.canDelete ? Math.round(textWidth(deleteLabel, 21, 'bold') + 62) : 0
     const sendW = Math.round(textWidth(sendLabel, 20, 'bold') + 62)
     return {
@@ -90,8 +83,6 @@ export default function SeerrIssueThread(props) {
       top: Math.round((1080 - h) / 2),
       canAct: acts.canAct,
       canComment,
-      sharedWithTracker,
-      repliesToAll: issue.siloScope === 'issue',
       canDelete: acts.canDelete,
       composeY,
       actionsY: canComment ? composeY + composeH + 22 : composeY,
@@ -347,13 +338,6 @@ export default function SeerrIssueThread(props) {
                     {sendLabel}
                   </text>
                 </view>
-              </view>
-              <view>
-                <Show when={m().sharedWithTracker}>
-                  <text x={43} y={m().composeY + 64} fontFamily={metaFont} fontSize={18} lineHeight={26} maxWidth={1014} maxLines={1} color="#ffffff8c">
-                    {trackerNote}
-                  </text>
-                </Show>
               </view>
             </Show>
           </view>

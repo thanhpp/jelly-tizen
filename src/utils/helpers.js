@@ -1,6 +1,4 @@
 import {buildQueryString} from './urlCompat';
-import {isPlexServer, plexImageUrl} from './plexUrls';
-import {isSiloServer, siloImageUrl} from './siloUrls';
 import {legacy} from '../ui/tier';
 
 export const formatDuration = (ticks) => {
@@ -31,8 +29,6 @@ export const jpegFormat = (imageType, itemType) => {
 };
 
 export const getImageUrl = (serverUrl, itemId, imageType = 'Primary', options = {}) => {
-	if (serverUrl && isPlexServer(serverUrl)) return plexImageUrl(serverUrl, itemId, imageType, options);
-	if (isSiloServer(serverUrl)) return siloImageUrl(serverUrl, itemId, imageType, options);
 	if (!serverUrl || !itemId) return null;
 	const params = {};
 	if (options.maxWidth) params.maxWidth = options.maxWidth;

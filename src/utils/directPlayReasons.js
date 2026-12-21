@@ -1,5 +1,4 @@
 import $L from '../services/i18n.js';
-import {isVega, isXbox} from '../platform';
 import {lower} from './mediaStreamFacts';
 import {transcodeTargetBitrate} from './playbackInfo';
 
@@ -255,7 +254,7 @@ const SHORT_LABELS = () => ({
 // One server reason as a short phrase, or the reason itself for anything a server adds later.
 export const transcodeReasonLabel = (reason) => SHORT_LABELS()[reason] || reason;
 
-// What a direct play leaves out. Silo lists only one: the file's Dolby Vision, shown through its HDR10 base layer.
+// What a direct play leaves out.
 export const directPlayReasonLabel = (reason) => reason === 'VideoRangeTypeNotSupported'
 	? $L('Plays without its Dolby Vision on this display (as HDR10).')
 	: transcodeReasonLabel(reason);
@@ -274,8 +273,7 @@ const formatDirectPlayReason = (detail, settings = {}, transcodeTarget = 0) => {
 		const passthrough = settings.audioPassthroughMode || 'auto';
 		return {
 			description: $L('Audio codec ({codec}) is not supported directly.').replace('{codec}', codec),
-			// Neither Fire TV nor Xbox has a passthrough setting that would let this codec play.
-			hint: !isVega() && !isXbox() && (passthrough === 'disabled' || passthrough === 'auto')
+			hint: (passthrough === 'disabled' || passthrough === 'auto')
 				? $L('Tip: If your audio receiver or soundbar supports {codec}, enable Audio Passthrough in Audio Preferences.').replace('{codec}', codec)
 				: null
 		};

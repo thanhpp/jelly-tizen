@@ -10,7 +10,6 @@ import { ACTIONS, ALSO, BOTTOM, BOX, CHIP, GRID, MAIN, OPTS, PANEL, RAIL, TILE, 
 import { api, getApiKey, getServerUrl } from '../../../services/jellyfinApi.js'
 import { fetchGenreNames, fetchGenreSample, fetchPick, fetchPickLibraries, fetchTypeCounts, genreTiles } from '../../../services/shuffleOverlayService.js'
 import { alsoFits, isSet, librariesFor, nextStep, stepsFor, surprised, withAnswer } from '../../../services/shufflePick.js'
-import { unifiedMode } from './multiServer.js'
 import { playRoute, routeForItem } from '../../../state/libraryRoutes.js'
 import { router } from '../../../app/router.js'
 import * as settings from '../../../state/settings.js'
@@ -108,7 +107,7 @@ export default function ShuffleOverlay(props) {
   const medium = uiFont('medium')
   const regular = uiFont()
   const server = () => getServerUrl()
-  const my = { unified: null, gen: 0, genreKey: '', lastOpt: 0, libs: null }
+  const my = { gen: 0, genreKey: '', lastOpt: 0, libs: null }
 
   const look = createMemo(() => {
     const th = theme()
@@ -137,10 +136,6 @@ export default function ShuffleOverlay(props) {
     }
   })
 
-  const unified = async () => {
-    if (my.unified === null) my.unified = await unifiedMode()
-    return my.unified
-  }
   const typeLibs = createMemo(() => librariesFor(allLibs() || [], a().type))
   const steps = createMemo(() => stepsFor(a(), a().type && allLibs() ? typeLibs().length : 0))
   const isResult = () => step() === 'result'
@@ -347,7 +342,7 @@ export default function ShuffleOverlay(props) {
       setGenres(null)
       setBusy(true)
     })
-    const q = { api, unifiedMode: await unified(), a: cur, library: isSet(cur.library) ? libraryOf(cur.library) : null }
+    const q = { api, a: cur, library: isSet(cur.library) ? libraryOf(cur.library) : null }
     const sample = fetchGenreSample(q)
     let names = []
     try {
@@ -382,7 +377,7 @@ export default function ShuffleOverlay(props) {
     })
     const cur = a()
     try {
-      const r = await fetchPick({ api, unifiedMode: await unified(), a: cur, library: isSet(cur.library) ? libraryOf(cur.library) : null })
+      const r = await fetchPick({ api, a: cur })
       if (gen !== my.gen) return
       // A fresh batch shouldn't start on the title the viewer just said no to.
       if (from && r.matches.length > 1 && r.matches[0].Id === from.Id) r.matches.push(r.matches.shift())
@@ -509,13 +504,12 @@ export default function ShuffleOverlay(props) {
     root.setFocus()
     setShown(true)
     fontsReady().then(() => setFontsIn(fontsIn() + 1))
-    const u = unified()
-    my.libs = u.then((unifiedMode) => fetchPickLibraries({ api, unifiedMode }))
+    my.libs = fetchPickLibraries({ api })
     my.libs.then(
       (list) => setAllLibs(list || []),
       () => {}
     )
-    u.then((unifiedMode) => fetchTypeCounts({ api, unifiedMode })).then(setCounts, () => setCounts(null))
+    fetchTypeCounts({ api }).then(setCounts, () => setCounts(null))
     begin()
   })
 

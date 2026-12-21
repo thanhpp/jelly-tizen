@@ -6,8 +6,6 @@ import StackBackdrop from '../ui/components/home/StackBackdrop.jsx'
 import HomeRows from '../ui/components/home/HomeRows.jsx'
 import DetailSection from '../ui/components/home/DetailSection.jsx'
 import HomeSkeleton, { skeletonBoxes } from '../ui/components/home/HomeSkeleton.jsx'
-import WatchPartyAlert from '../ui/components/home/WatchPartyAlert.jsx'
-import { ALERT_MS, alertOf, createPartyRooms, partiesEnabled, partyRowOf } from '../ui/components/home/partyRooms.js'
 import { barEnabled, featuredKey, loadFeaturedItems } from '../ui/components/home/featured.js'
 import { barShare } from '../ui/components/home/barTree.js'
 import { drawnBarStyle, mediaBarTree } from '../state/themeTrees.js'
@@ -33,7 +31,6 @@ import { getActiveParentalFilter, getBlockedRatings } from '../services/parental
 import { withoutBlockedOrUnrated } from '../utils/parentalFilter.js'
 import { openSeerrCard } from './Seerr/seerrModels.js'
 import { isLiveTvProgram } from '../utils/liveTvLibrary.js'
-import { isSiloServer } from '../utils/siloUrls.js'
 import { afterHomeReady, markHomeReady } from '../utils/homeReady.js'
 import { isKidsMode } from '../utils/kidsMode.js'
 import { router } from '../app/router.js'
@@ -103,9 +100,6 @@ function FullHome(props) {
   const [backItem, setBackItem] = createSignal(null)
   const [trailerOn, setTrailerOn] = createSignal(false)
   const [hole, setHole] = createSignal(null)
-  // Watch Parties: the rooms for the row that goes first, and the alert for one that just started.
-  const [partyRooms, setPartyRooms] = createSignal([])
-  const [partyAlert, setPartyAlert] = createSignal(null)
   let root
   let bar
   let list
@@ -134,8 +128,7 @@ function FullHome(props) {
   const rowLooks = createRowLooks(look)
   // The rows' node as a signal too, so the band follows the row they're on.
   const [rowsList, setRowsList] = createSignal(null)
-  const partyRow = createMemo(() => (partyRooms().length && partiesEnabled() ? partyRowOf(partyRooms(), look(), store.serverType === 'jellyfin') : null))
-  const shaped = whenDrawn(() => (partyRow() ? [partyRow()] : []).concat(shapeRows(rows(), s(), rowTypes(), rowLooks())))
+  const shaped = whenDrawn(() => shapeRows(rows(), s(), rowTypes(), rowLooks()))
   // The first row's title and the top half of its cards along the bottom of the bar.
   const rowPeek = createMemo(() => {
     const first = shaped()[0]
@@ -292,8 +285,7 @@ function FullHome(props) {
     return null
   }
   // Items already remembered show on the spot, and a fresh draw only follows if the bar's settings changed.
-  // Otherwise the draw starts and the last set stored for these settings shows while it runs. Silo's
-  // artwork is signed per session, so a stored set would come back without pictures.
+  // Otherwise the draw starts and the last set stored for these settings shows while it runs.
   const primeFeatured = async (remembered, rememberedKey) => {
     // A set stored before every slide went through the strict filter, or before a rating was blocked, can
     // still hold a blocked or unrated title. It shows without them and a full set is drawn again.
@@ -312,7 +304,7 @@ function FullHome(props) {
     const mem = cache.memoryCache
     const key = cache.featuredConfigKey(settings.all())
     const showStored = async () => {
-      const read = await (isSiloServer(getServerUrl()) ? null : cache.loadMediaBarCache(cache.mediaBarCacheKey(key, owner(), getBlockedRatings())))
+      const read = await cache.loadMediaBarCache(cache.mediaBarCacheKey(key, owner(), getBlockedRatings()))
       const stored = withoutBlockedOrUnrated(read, getActiveParentalFilter())
       if (!stored || !stored.length || drawKey !== key || (mem.featuredItems && mem.featuredItems.length)) return false
       held.items = stored
@@ -454,10 +446,8 @@ function FullHome(props) {
         restore(mem.rowData)
         return { g, featured: [mem.featuredItems, mem.featuredConfigKey] }
       }
-      // Silo's artwork is signed and only known once its item is read in this session, so stored
-      // rows would come back without pictures.
       const { serverUrl, userId } = owner()
-      const stored = isSiloServer(serverUrl) ? null : await cache.loadBrowseCache(serverUrl, userId)
+      const stored = await cache.loadBrowseCache(serverUrl, userId)
       if (g !== gen) return { g }
       const valid =
         stored &&
@@ -687,18 +677,6 @@ function FullHome(props) {
       })
   }
 
-  // Watch Parties, polled while Home shows. A party that started while Home was up shows for eight
-  // seconds, a newer one taking its place.
-  let alertTimer = null
-  const party = createPartyRooms({
-    onRooms: setPartyRooms,
-    onAlert: (room) => {
-      setPartyAlert(alertOf(room))
-      clearTimeout(alertTimer)
-      alertTimer = setTimeout(() => setPartyAlert(null), ALERT_MS)
-    },
-  })
-
   const syncTrailer = () => {
     if (bar && bar.trailer) bar.trailer.sync()
   }
@@ -709,7 +687,6 @@ function FullHome(props) {
   createEffect(
     on(active, (now, was) => {
       syncTrailer()
-      party.setActive(now)
       if (!now || was === undefined) return
       store.navSection = 'home'
       // Blocking a rating doesn't change any setting, so the bar's own key is compared too.
@@ -747,7 +724,6 @@ function FullHome(props) {
     on(
       settings.all,
       () => {
-        party.setActive(untrack(active))
         clearTimeout(settingsTimer)
         settingsTimer = setTimeout(() => applySettings(false), SETTINGS_DEBOUNCE_MS)
       },
@@ -792,10 +768,8 @@ function FullHome(props) {
   onCleanup(() => {
     offUserData()
     gen++
-    clearTimeout(alertTimer)
     clearTimeout(settingsTimer)
     if (catchUp) catchUp()
-    party.destroy()
     offVisible()
     offRefresh()
     cache.cancelPendingCacheSave()
@@ -999,11 +973,6 @@ function FullHome(props) {
           >
             {$L('No content found')}
           </text>
-        </Show>
-      </view>
-      <view>
-        <Show when={partyAlert()} keyed>
-          {(pa) => <WatchPartyAlert head={pa.head} line={pa.line} host={pa.host} poster={pa.poster} />}
         </Show>
       </view>
     </view>

@@ -75,7 +75,7 @@ export const isAudioStreamPlayable = (stream, capabilities, passthroughOptions =
 	// Samsung doesn't document LPCM limits, so only 16-bit stereo at up to 48 kHz, which is
 	// known to play, skips conversion.
 	if (codec === 'pcm') {
-		// Plex reports the PCM format separately from the codec alias.
+		// The PCM format is reported separately from the codec alias.
 		const profile = (stream.Profile || '').toLowerCase();
 		if (profile && profile !== 'pcm_s16le') return false;
 		if (stream.BitDepth != null && Number(stream.BitDepth) !== 16) return false;

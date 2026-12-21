@@ -52,11 +52,11 @@ assert.equal(isHdrOutput(source(dvStream, {TranscodingUrl: '/videos/1/master.m3u
 assert.equal(isHdrOutput(source(dvStream, {TranscodingUrl: '/videos/1/master.m3u8?VideoCodec=hevc,h264&VideoBitrate=4000000'}), true), false, 'video bitrate cap drops HDR')
 assert.equal(isHdrOutput(source(dvStream, {TranscodingUrl: '/videos/1/master.m3u8?VideoCodec=hevc,h264&MaxWidth=1920'}), true), false, 'downscale drops HDR')
 assert.equal(isHdrOutput(source(dvStream, {TranscodingUrl: '/videos/1/master.m3u8?VideoCodec=hevc,h264&AllowVideoStreamCopy=false'}), true), false, 'disallowed video copy drops HDR')
-assert.equal(isHdrOutput(source(dvStream, {TranscodingUrl: '/api/v2/stream/session?st=1'}), true), false, 'Silo transcode url without VideoCodec drops HDR')
+assert.equal(isHdrOutput(source(dvStream, {TranscodingUrl: '/api/v2/stream/session?st=1'}), true), false, 'transcode url without VideoCodec drops HDR')
 assert.equal(isHdrOutput(source(dvStream), true), false, 'transcode without url drops HDR')
 
-// Plex per-stream video decision on IsVideoDirect.
-assert.equal(isHdrOutput(source(dvStream, {IsVideoDirect: true, TranscodingUrl: '/video/:/transcode/universal/start.m3u8?directStream=1'}), true), true, 'Plex copied video keeps HDR')
-assert.equal(isHdrOutput(source(dvStream, {IsVideoDirect: false, TranscodingUrl: '/video/:/transcode/universal/start.m3u8?directStream=1'}), true), false, 'Plex transcoded video drops HDR')
+// A per-stream video decision on IsVideoDirect.
+assert.equal(isHdrOutput(source(dvStream, {IsVideoDirect: true, TranscodingUrl: '/video/:/transcode/universal/start.m3u8?directStream=1'}), true), true, 'copied video keeps HDR')
+assert.equal(isHdrOutput(source(dvStream, {IsVideoDirect: false, TranscodingUrl: '/video/:/transcode/universal/start.m3u8?directStream=1'}), true), false, 'transcoded video drops HDR')
 
 console.log('videoRange ok')

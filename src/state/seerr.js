@@ -1,7 +1,7 @@
 // Whether this server offers Seerr through the Moonfin plugin. The answer is kept per server and
 // token, so a user switch asks again.
-// shortcut: no Plex sign-in to Seerr, no settings stream and no useMoonfinPlugin gate (that
-// setting never turns itself on here yet), add them with the Moonbase settings sync.
+// shortcut: no settings stream and no useMoonfinPlugin gate (that
+// setting never turns itself on here yet), add them with the plugin settings sync.
 import * as seerrApi from '../services/seerrApi.js'
 import { serverLogger } from '../services/serverLogger.js'
 import { getServerUrl, getApiKey, getServerType } from '../services/jellyfinApi.js'
@@ -31,15 +31,13 @@ const probe = async (server, token) => {
     seerrApi.moonfinPing(server, token).catch(() => null),
     seerrApi.getMoonfinConfig(server, token).catch(() => null),
   ])
-  // Most Plex servers have no Moonbase for Plex, and Seerr only comes through one that answered.
-  const enabled = !!(status && status.enabled) && (getServerType() !== 'plex' || !!ping)
+  const enabled = !!(status && status.enabled)
   const authenticated = enabled && !!status.authenticated
   return {
     enabled,
     authenticated,
     available: authenticated,
-    // Set for Silo with requests off but issues on, where the Seerr entry opens only the Issues tab.
-    issuesOnly: !authenticated && !!(status && status.issuesOnly),
+    issuesOnly: false,
     displayName: (config && config.displayName) || 'Seerr',
     user: authenticated
       ? {
@@ -66,7 +64,6 @@ export const checkSeerr = (force = false) => {
       if (checkedFor === key) {
         current = result
         if (!result.pluginInfo) askedAt = 0
-        serverLogger.setClientLogSupported(!!(result.pluginInfo && result.pluginInfo.clientLogSupported === true))
       }
       return result
     },

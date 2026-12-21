@@ -4,7 +4,7 @@ import { registerHooks } from 'node:module'
 
 // The app's modules lean on Vite for imports without an extension. Classic's trailer search stands
 // in for the server modules it reads.
-const STUB = `data:text/javascript,${encodeURIComponent("export const getServerType = () => 'jellyfin'; export const searchesForTrailer = (it) => it.Type === 'Movie'")}`
+const STUB = `data:text/javascript,${encodeURIComponent("export const getServerType = () => 'jellyfin'")}`
 registerHooks({
   resolve(spec, ctx, next) {
     if (/services\/(jellyfinApi|youtubeTrailer)(\.js)?$/.test(spec)) return { url: STUB, shortCircuit: true }
@@ -20,7 +20,7 @@ const idle = { showsRequest: false, showsRequest4k: false, showsWatchlist: false
 const movie = { Id: 'm', Type: 'Movie', MediaType: 'Video', UserData: {}, CanDelete: false }
 const base = {
   item: movie, seerr: idle, serverUrl: 'http://x', hasMultipleVersions: false, hasMultipleAudio: true, supportsMediaSourceSelection: true,
-  hasTrailer: true, inSyncPlayGroup: false, showsPersonalRating: true, ratingStyle: 'thumbs', canAddToCollection: true, canChangeArtwork: false,
+  hasTrailer: true, showsPersonalRating: true, ratingStyle: 'thumbs', canAddToCollection: true, canChangeArtwork: false,
   canIdentify: false, canKeepAsComplete: false, resumeTimeText: '', isReadableBook: false,
 }
 const ids = (row) => row.buttons.map((b) => b.id)
@@ -34,13 +34,6 @@ row = actionRow({ ...base, settings: { detailButtonOrderTv: ['trailer', 'audio']
 assert.deepEqual(ids(row), ['play', 'trailer', 'watched', 'personalRating', 'playlist', 'collection', 'audio', 'subtitles'])
 assert.ok(ids(row).indexOf('favorite') < 0)
 
-// Watch with group comes after Trailer, but never on a book, photo or person.
-row = actionRow({ ...base, settings: {}, inSyncPlayGroup: true })
-assert.deepEqual(ids(row), ['play', 'audio', 'subtitles', 'trailer', 'watchWithGroup', 'watched', 'favorite', 'personalRating', 'playlist', 'collection'])
-for (const Type of ['Book', 'Photo', 'Person']) {
-  row = actionRow({ ...base, settings: {}, inSyncPlayGroup: true, item: { ...movie, Type } })
-  assert.ok(ids(row).indexOf('watchWithGroup') < 0, Type)
-}
 // A position on the item turns Play into Resume and Restart.
 row = actionRow({ ...base, item: { ...movie, UserData: { PlaybackPositionTicks: 5 } }, resumeTimeText: '1m', settings: {} })
 assert.deepEqual(ids(row).slice(0, 2), ['resume', 'play'])
@@ -86,14 +79,6 @@ assert.equal(row.buttons[2].label, 'Movies')
 // Stage, Premiere and Frost spell the resume position out on the button.
 row = actionRow({ ...base, item: { ...movie, UserData: { PlaybackPositionTicks: 5 } }, resumeTimeText: '1m', settings: {} }, { longLabels: true })
 assert.equal(row.buttons[0].label, 'Resume from 1m')
-// Another server's copy adds the Server button after Version, named for the open copy's server, and
-// the track pickers left out of a style don't take it with them. A Seerr-only title never has it.
-row = actionRow({ ...base, hasMultipleVersions: true, serverName: 'Basement', settings: {} })
-assert.deepEqual(ids(row).slice(0, 4), ['play', 'version', 'server', 'audio'])
-assert.equal(row.buttons[2].label, 'Basement')
-row = actionRow({ ...base, serverName: 'Basement', settings: {} }, { omitTrackButtons: true, buttonCap: 5, overflowAsMenu: true })
-assert.deepEqual(ids(row).slice(0, 2), ['play', 'server'])
-assert.ok(ids(actionRow({ ...base, seerrOnly: true, serverName: 'Basement', settings: {} })).indexOf('server') < 0)
 
 // Classic draws the same catalog, with each picker's setting and the watched and favorite marks,
 // the page's trailer rule and no Change Artwork.

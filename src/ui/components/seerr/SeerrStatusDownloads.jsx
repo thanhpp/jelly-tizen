@@ -24,7 +24,7 @@ export const pollSeerr = async (o) => {
   return withDownloads({ ...o, details: d })
 }
 
-// The overlay with what the arr's queue (through Moonbase) and Seerr say about downloads, the
+// The overlay with what the arr's queue (through the plugin) and Seerr say about downloads, the
 // release an admin may swap out and how soon to poll. Only the title's own page offers the swap,
 // since a season or episode page shows the series-wide bar and a download from another season.
 export const withDownloads = async (o) => {

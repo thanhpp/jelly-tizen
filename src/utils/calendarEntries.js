@@ -1,4 +1,4 @@
-// The Sonarr and Radarr calendars that Moonbase hands out, turned into one list of entries the
+// The Sonarr and Radarr calendars that the plugin hands out, turned into one list of entries the
 // Calendar screen filters and draws.
 
 import $L from '../services/i18n.js';

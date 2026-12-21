@@ -31,8 +31,7 @@ const homeRowsOf = (settings) => kidsModeRows([...(settings.homeRows || [])].sor
 const isPickedCollection = (row) => row.enabled && isPickedRow(row) && row.source === 'collections'
 
 // Why none of [group]'s rows can be on Home, or null when one can.
-export const offReason = (group, settings, hasMultipleServers) => {
-  if (settings.unifiedLibraryMode && hasMultipleServers) return 'unified'
+export const offReason = (group, settings) => {
   if (isKidsMode(settings)) return 'kids'
   const rows = homeRowsOf(settings)
   if (rows.some((row) => row.enabled && GROUPS[group].rowIds.indexOf(row.id) >= 0)) return null
@@ -41,12 +40,10 @@ export const offReason = (group, settings, hasMultipleServers) => {
 }
 
 // The Rows screen only lists the rows once their Display switch is on, so with the switch off that comes first.
-export const rowOptionsBlockedReason = (key, settings, hasMultipleServers) => {
+export const rowOptionsBlockedReason = (key, settings) => {
   const group = groupOf(key)
   if (!group) return null
-  switch (offReason(group, settings, hasMultipleServers)) {
-    case 'unified':
-      return $L('Multi-Server Libraries keeps this off Home')
+  switch (offReason(group, settings)) {
     case 'kids':
       return $L('Kids Mode keeps this off Home')
     case 'rows':

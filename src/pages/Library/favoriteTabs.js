@@ -16,8 +16,8 @@ export const FAVORITE_TABS = [
 	{key: 'song', label: 'Songs', types: 'Audio', cardType: 'square'}
 ];
 
-// The watchlist is a tab of its own after the favorites: the library titles on Silo's watchlist, then
-// the requests watchlist (Seerr's, or Silo's titles the library lacks) as request cards. It isn't a
+// The watchlist is a tab of its own after the favorites: the requests watchlist (Seerr's) as
+// request cards. It isn't a
 // favorite, so it counts toward its own tab and not the favorites total.
 export const WATCHLIST_TAB = {key: 'watchlist', label: 'Watchlist', cardType: 'portrait'};
 
@@ -61,8 +61,7 @@ const tmdbIdOf = (item) => {
 };
 
 // A request card filled in from its title's detail, keeping what the watchlist gave. [detailCard] is the
-// detail drawn as a card (normalizeMediaItem). Silo's detail carries the US age rating, and only a movie's
-// runtime is the title's length.
+// detail drawn as a card (normalizeMediaItem). Only a movie's runtime is the title's length.
 export const withRequestDetail = (card, details, detailCard) => {
 	const out = {...card};
 	['Name', '_externalPosterUrl', '_externalBackdropUrl', 'Overview', 'ProductionYear', 'CommunityRating'].forEach((key) => {

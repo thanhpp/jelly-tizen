@@ -5,7 +5,6 @@ import $L from '../../../services/i18n.js'
 import { applyButtonLimit, arrange, countSplit, seerrOnlyRow, splitSlots, DETAIL_ORDER_KEY, DETAIL_HIDDEN_KEY } from '../../../utils/buttonLayout.js'
 import { isKidsMode, kidsModeButtons } from '../../../utils/kidsMode.js'
 import { displayRatingLikes, personalRatingOf, starRatingLabel } from '../../../utils/personalRating.js'
-import { offersFavorite } from '../personFavorite.js'
 
 export const ratingIcon = (style, ud) => {
   if (style !== 'thumbs') return style === 'numeric' ? 'rating_numbers' : 'rating_star'
@@ -51,13 +50,11 @@ const catalogue = (p) => {
     { id: 'shuffle', icon: 'shuffle', label: $L('Shuffle'),
       when: t === 'Series' || t === 'Season' || t === 'BoxSet' || (isPlaylist && (tracks ? tracks.length > 1 : (it.ChildCount > 1 || it.RecursiveItemCount > 1))) },
     { id: 'version', icon: 'version', label: $L('Version'), when: p.hasMultipleVersions },
-    { id: 'server', icon: 'core_dns', label: p.serverName, when: Boolean(p.serverName) },
     { id: 'audio', icon: 'audio', label: $L('Audio'), when: p.hasMultipleAudio },
     { id: 'subtitles', icon: 'subtitle', label: $L('Subtitle'), when: p.supportsMediaSourceSelection },
     { id: 'trailer', icon: 'trailer', label: $L('Trailer'), when: p.hasTrailer },
-    { id: 'watchWithGroup', icon: 'group', label: $L('Watch with group'), when: p.inSyncPlayGroup && t !== 'Book' && t !== 'Photo' && !isPerson },
     { id: 'watched', icon: 'watched', label: ud.Played ? $L('Watched') : $L('Mark as Watched'), active: !!ud.Played, when: !isPerson },
-    { id: 'favorite', icon: 'favorite', label: ud.IsFavorite ? $L('Favorited') : $L('Favorite'), active: !!ud.IsFavorite, when: offersFavorite(isPerson, p.serverUrl) },
+    { id: 'favorite', icon: 'favorite', label: ud.IsFavorite ? $L('Favorited') : $L('Favorite'), active: !!ud.IsFavorite, when: true },
     { id: 'personDisplay', icon: 'tune', label: $L('Display'), when: isPerson },
     { id: 'personalRating', icon: ratingIcon(p.ratingStyle, ud), label: ratingLabel(p.ratingStyle, ud, p.ratingIntervals), when: p.showsPersonalRating },
     { id: 'goToSeries', icon: 'series', label: $L('Go to Series'), when: offersGoToSeries(p) },

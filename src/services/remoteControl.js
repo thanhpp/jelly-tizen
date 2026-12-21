@@ -307,7 +307,7 @@ const handlePlay = (data) => {
 	});
 };
 
-// Runs one remote message. Silo's playback control lane runs its commands through it too.
+// Runs one remote message.
 export const handleMessage = (message) => {
 	switch (message?.MessageType) {
 		case 'Playstate':

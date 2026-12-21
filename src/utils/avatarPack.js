@@ -1,11 +1,9 @@
-// The avatar pack Moonbase serves: who may pick from it, its two tabs, and the checks on a picture before it's uploaded.
+// The avatar pack the plugin serves: who may pick from it, its two tabs, and the checks on a picture before it's uploaded.
 
 // Jellyfin and Emby let an admin or a user with preference access change their own picture. Emby doesn't enforce that,
-// so the app does. Silo says whether it takes uploaded avatars, and Plex has no user pictures. Silo on Fire TV and Xbox
-// is reached through the shell, which only carries text bodies, so its multipart upload can't get there.
-export const canChooseAvatar = ({ping, serverType, user, shellRelay = false}) => {
+// so the app does.
+export const canChooseAvatar = ({ping, serverType, user}) => {
 	if (!ping || ping.avatarsSupported !== true || !user) return false;
-	if (serverType === 'silo') return user.SiloAvatarUploads === true && !shellRelay;
 	if (serverType !== 'jellyfin' && serverType !== 'emby') return false;
 	const policy = user.Policy || {};
 	return policy.IsAdministrator === true || policy.EnableUserPreferenceAccess === true;

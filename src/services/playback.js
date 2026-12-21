@@ -1,8 +1,7 @@
 import * as jellyfinApi from './jellyfinApi';
 import {getDeviceProfile, getDeviceCapabilities} from './deviceProfile';
-import {getPlayMethod, getMimeType, isAudioStreamPlayable, isVideoAudioPlayable, canRenderEmbeddedPgsInBand, rendersSubtitleInHost} from './video';
+import {getPlayMethod, getMimeType, isAudioStreamPlayable, isVideoAudioPlayable, canRenderEmbeddedPgsInBand} from './video';
 import {getFromStorage} from './storage';
-import {siloServerKey} from './siloSession';
 import {selectCompatibleAlternateAudio} from '../utils/alternateAudio';
 import {serverLogger} from './serverLogger';
 import {TEXT_SUBTITLE_CODECS, isAssSubtitleCodec, isPgsSubtitleCodec, isBurnInSubtitleCodec, isInBandSubtitleTrack, isEmbedDeliveredText, isMatroskaContainer} from '../utils/subtitleCodecs';
@@ -10,14 +9,9 @@ import {applyProfileTuning, preferMpegTsHlsForLive, transcodesAudioCodec} from '
 import {findNextInSeason, findNextSeason, firstPlayableEpisode} from '../utils/nextEpisode';
 import {isVideoCopiedTranscode, videoRangeTypeOf} from '../utils/videoRange';
 import {getVolumeState, lastVolumeState} from './systemVolume';
-import {loadShellBridge} from './shellBridge';
 import {linkBitrate} from './linkBitrate';
 import {canRetryWithoutMediaSourceId, isStreamlessStaticSource, isUnprobedPlaceholder, probedSources} from '../utils/placeholderSource';
-import {withPlexToken} from '../utils/plexUrls';
 import {parseSubtitleText} from '../utils/subtitleText';
-import {corsFreeFetch} from './secureFetch';
-import {isTizen} from '../platform';
-import {siloEndedOnServer} from './siloPlayback';
 import {growingEmbyRecordingHls} from '../utils/growingRecording';
 
 export const PlayMethod = {
@@ -26,25 +20,9 @@ export const PlayMethod = {
 	Transcode: 'Transcode'
 };
 
-const isPlexCreds = (creds) => (creds?.serverType || jellyfinApi.getServerType()) === 'plex';
-const isSiloCreds = (creds) => (creds?.serverType || jellyfinApi.getServerType()) === 'silo';
 const reportsLiveStream = (creds) => ['jellyfin', 'emby'].includes(creds?.serverType || jellyfinApi.getServerType());
-// Plex and Silo hand subtitles out as files at their own addresses, which are parsed here.
-const servesSidecars = (creds) => isPlexCreds(creds) || isSiloCreds(creds);
 
-const isHlsTranscode = (url, mediaSource, serverType) => url.includes('/master.m3u8') || url.includes('TranscodingProtocol=hls') ||
-	(serverType === 'plex' && mediaSource.TranscodingSubProtocol === 'hls');
-
-// Plex can't take a track out of a file, so on Plex a track the TV can't read from the file it plays only shows burned
-// into a transcode. Tizen's player reads every embedded track itself except dvd and dvb bitmaps, and PGS with its
-// rendering turned off is burned in too.
-const plexReadsFromFile = (stream, container, pgsOff = false) => {
-	const codec = stream.Codec?.toLowerCase();
-	if (stream.IsExternal) return true;
-	if (pgsOff && isPgsSubtitleCodec(codec)) return false;
-	return (isTizen() && !isBurnInSubtitleCodec(codec)) || rendersSubtitleInHost(codec) ||
-		isInBandSubtitleTrack(codec, {container, canStreamInBand: canRenderEmbeddedPgsInBand()});
-};
+const isHlsTranscode = (url) => url.includes('/master.m3u8') || url.includes('TranscodingProtocol=hls');
 
 const findSubtitleStreamByIndex = (index, ...streamSets) => {
 	if (index == null || index < 0) return null;
@@ -59,76 +37,7 @@ const findSubtitleStreamByIndex = (index, ...streamSets) => {
 let currentSession = null;
 let progressInterval = null;
 
-// An admin ending a Silo session from the dashboard closes the player. From then until the player that played the
-// item closes, or a minute passes, the item is held: no reopen, fallback, retry or Next starts it again in a new
-// session. Held per item, so a close that never finishes holds nothing else back.
-const ENDED_HOLD_MS = 60000;
-const endedOnServer = new Map();
-// Bumped when the player closes, so a stop or replan sent before then that hears the end afterwards holds nothing.
-let endedHoldGeneration = 0;
-const endedListeners = new Set();
-// A stop on its way can find the admin's end before anything else does, so a start of the same item waits for it.
-const stopsOnTheirWay = new Map();
-const STOP_WAIT_MS = 5000;
-
-export const isEndedOnServer = (err) => err?.siloRefused === true && err.reason === 'playback_session_ended';
-
-const heldEndedOnServer = (itemId) => {
-	const at = endedOnServer.get(itemId);
-	if (at != null && Date.now() - at < ENDED_HOLD_MS) return true;
-	endedOnServer.delete(itemId);
-	return false;
-};
-
-const tellEndedOnServer = (itemId, reason = null) => endedListeners.forEach((listener) => listener(itemId, reason));
-
-const holdEndedOnServer = (itemId, generation) => {
-	if (generation !== endedHoldGeneration) return false;
-	endedOnServer.set(itemId, Date.now());
-	return true;
-};
-
-// Waits a few seconds at most for a stop of the item that's on its way. How that stop went is its own business.
-const stopOnItsWay = (itemId) => {
-	const stopping = stopsOnTheirWay.get(itemId);
-	if (!stopping) return null;
-	let timer;
-	return Promise.race([
-		stopping.catch(() => null),
-		new Promise((resolve) => {
-			timer = setTimeout(resolve, STOP_WAIT_MS);
-		})
-	]).finally(() => clearTimeout(timer));
-};
-
-// `generation` is the one from when the request went out, so a reply that comes back after its player closed
-// holds nothing.
-const heardEndedOnServer = (err, generation = endedHoldGeneration) => {
-	if (isEndedOnServer(err) && holdEndedOnServer(err.itemId, generation)) tellEndedOnServer(err.itemId);
-};
-
-// `listener(itemId, reason)` hears each time the end of an item's session reaches the app (the player acts on the
-// first). `reason` is an admin's, when Silo's playback control lane said why.
-// Returns the unsubscribe.
-export const onEndedOnServer = (listener) => {
-	endedListeners.add(listener);
-	return () => endedListeners.delete(listener);
-};
-
-// The player closed: what it held can be played again.
-export const releaseEndedOnServer = () => {
-	endedHoldGeneration++;
-	endedOnServer.clear();
-};
-
-const apiForSession = (session) => (session.serverCredentials
-	? jellyfinApi.createApiForServer(
-		session.serverCredentials.serverUrl,
-		session.serverCredentials.accessToken,
-		session.serverCredentials.userId,
-		session.serverCredentials.serverType
-	)
-	: jellyfinApi.api);
+const apiForSession = () => jellyfinApi.api;
 
 // Every PlaybackInfo opens a live channel again and the server counts each open
 // as a viewer, so a session gives its stream back once and only once, whether
@@ -151,17 +60,6 @@ const reportedLiveStream = (session) => (session.liveStreamReported && !session.
 	? {LiveStreamId: session.liveStreamId}
 	: null);
 
-// Plex keeps a replaced play session listed as playing, with its transcoder running, until it's told the session ended,
-// so it's stopped where it last reported.
-const endReplacedPlexSession = (previous, next) => {
-	if (!isPlexCreds(previous.serverCredentials)) return;
-	if (!previous.playSessionId || previous.playSessionId === next.playSessionId) return;
-	const api = apiForSession(previous);
-	const position = previous.positionTicks ?? previous.startPositionTicks ?? 0;
-	api.reportPlaybackStopped({ItemId: previous.itemId, PlaySessionId: previous.playSessionId, PositionTicks: position}).catch(() => {});
-	api.stopActiveEncodings(previous.playSessionId).catch(() => {});
-};
-
 // A session dropped for a fresh one closes its stream only after the fresh one
 // is back, even when both carry the same id, since closing first leaves a
 // shared stream with no viewers and makes it reconnect to its source.
@@ -173,7 +71,6 @@ const replaceSession = (session) => {
 		// if it ends before its own start.
 		if (previous.liveStreamId === session.liveStreamId && reportedLiveStream(previous)) session.liveStreamReported = true;
 		closeLiveStreamOnce(previous);
-		endReplacedPlexSession(previous, session);
 	}
 };
 
@@ -224,12 +121,7 @@ const getPlaybackAudioSettings = async (options = {}, preloadedSettings = null) 
 	};
 };
 
-const getApiForItem = (item) => {
-	if (item?._serverUrl && item?._serverAccessToken && item?._serverUserId) {
-		return jellyfinApi.createApiForServer(item._serverUrl, item._serverAccessToken, item._serverUserId, item._serverType || 'jellyfin');
-	}
-	return jellyfinApi.api;
-};
+const getApiForItem = () => jellyfinApi.api;
 
 const getServerCredentials = (item) => {
 	if (item?._serverUrl && item?._serverAccessToken) {
@@ -348,11 +240,6 @@ const buildPlaybackUrl = (itemId, mediaSource, playSessionId, playMethod, creden
 		return `${serverUrl}/LiveTv/LiveRecordings/${encodeURIComponent(mediaSource.Id)}/hls/master.m3u8?${jellyfinApi.getTokenParam(serverType)}=${encodeURIComponent(apiKey)}`;
 	}
 
-	// A Plex file plays from its own part address.
-	if (playMethod === PlayMethod.DirectPlay && serverType === 'plex') {
-		return withPlexToken(`${serverUrl}${mediaSource.Path}`, apiKey);
-	}
-
 	if (playMethod === PlayMethod.DirectPlay) {
 		// Older browsers have no URLSearchParams, so the query is built by hand.
 		const queryParts = [
@@ -398,7 +285,6 @@ const buildPlaybackUrl = (itemId, mediaSource, playSessionId, playMethod, creden
 		const url = transcodeUrl.startsWith('http')
 			? transcodeUrl
 			: `${serverUrl}${transcodeUrl}`;
-		if (serverType === 'plex') return url.startsWith(serverUrl) ? withPlexToken(url, apiKey) : url;
 		return /api_?key=/i.test(url) ? url : `${url}&${jellyfinApi.getTokenParam(serverType)}=${apiKey}`;
 	}
 
@@ -432,7 +318,6 @@ const extractSubtitleStreams = (mediaSource, itemId = null, creds = null, assBur
 	const serverUrl = creds?.serverUrl || jellyfinApi.getServerUrl();
 	const apiKey = creds?.accessToken || jellyfinApi.getApiKey();
 	const tokenParam = jellyfinApi.getTokenParam(creds?.serverType);
-	const isPlex = isPlexCreds(creds);
 	let embeddedOrdinal = 0;
 	const directPlay = playMethod === PlayMethod.DirectPlay;
 
@@ -459,7 +344,7 @@ const extractSubtitleStreams = (mediaSource, itemId = null, creds = null, assBur
 			let deliveryUrl = null;
 			if (s.DeliveryUrl) {
 				deliveryUrl = s.IsExternalUrl ? s.DeliveryUrl : `${serverUrl}${s.DeliveryUrl}`;
-			} else if (isImageBased && itemId && !s.IsExternal && !isPlex) {
+			} else if (isImageBased && itemId && !s.IsExternal) {
 				deliveryUrl = `${serverUrl}/Videos/${itemId}/${mediaSource.Id}/Subtitles/${s.Index}/0/Stream.sup?${tokenParam}=${apiKey}`;
 			}
 			// Encode is the server saying the only way it can deliver this track is
@@ -467,12 +352,7 @@ const extractSubtitleStreams = (mediaSource, itemId = null, creds = null, assBur
 			// A platform player that draws these bitmaps itself needs the file as it is,
 			// since a transcode carries no subtitle tracks.
 			const bitmapOnly = isBurnInSubtitleCodec(codec);
-			const hostRendered = bitmapOnly && !s.IsExternal && playMethod === PlayMethod.DirectPlay && rendersSubtitleInHost(codec);
-			// Plex can't decode a track it lists as codec none, so it never burns one in.
-			const plexBurns = isPlex && !s.IsExternal && codec !== 'none' &&
-				(playMethod !== PlayMethod.DirectPlay || !plexReadsFromFile(s, mediaSource.Container, pgsOff));
-			const isBurnIn = (bitmapOnly && !hostRendered) || s.DeliveryMethod === 'Encode' ||
-				(assBurnsIn && isAssSubtitleCodec(codec)) || plexBurns;
+			const isBurnIn = bitmapOnly || s.DeliveryMethod === 'Encode' || (assBurnsIn && isAssSubtitleCodec(codec));
 			return {
 				index: s.Index,
 				codec: s.Codec,
@@ -488,7 +368,6 @@ const extractSubtitleStreams = (mediaSource, itemId = null, creds = null, assBur
 				isAss: !assBurnsIn && isAssSubtitleCodec(codec),
 				isImageBased,
 				isBurnIn,
-				hostRendered,
 				// Bitmap tracks left in the container are AVPlay's to select. Text normally
 				// comes over the API because the profile asks the server to extract it, but a
 				// server that can't transcode can't extract either, and then the copy in the
@@ -498,8 +377,7 @@ const extractSubtitleStreams = (mediaSource, itemId = null, creds = null, assBur
 				inBand,
 				inBandText,
 				deliveryUrl: deliveryUrl,
-				deliveryMethod: s.DeliveryMethod,
-				syncKey: s.SiloSyncKey || null
+				deliveryMethod: s.DeliveryMethod
 			};
 		});
 };
@@ -537,7 +415,6 @@ const autoMaxBitrate = async (capabilities, creds, canMeasure, api) => {
 		serverType: jellyfinApi.getServerType(),
 		authHeader: jellyfinApi.getAuthHeader()
 	};
-	if (server.serverType === 'plex') server.testFileUrl = () => api.getBitrateTestUrl();
 	const measured = await linkBitrate(server, canMeasure).catch(() => null);
 	return measured ? Math.min(ceiling, measured) : ceiling;
 };
@@ -574,11 +451,9 @@ export const getPlaybackInfo = async (itemId, options = {}) => {
 	const allowDirectStream = !directRefused && (playing ? playing.allowDirectStream : options.enableDirectStream !== false);
 	const enableDirectStream = allowDirectStream && options.enableDirectStream !== false;
 
-	// The max bitrate is the user's own value, or it's worked out from the device. Silo only gets the user's value,
-	// since it fits the stream to the link itself, and a ceiling below a file's bitrate would rule out a remux
-	// (a Dolby Vision strip to HDR10 among them) for a tone-mapped transcode.
+	// The max bitrate is the user's own value, or it's worked out from the device.
 	const userMaxBitrate = options.maxBitrate > 0 ? options.maxBitrate : null;
-	const autoBitrate = !userMaxBitrate && serverType !== 'silo';
+	const autoBitrate = !userMaxBitrate;
 
 	const requestedStartTime = isLiveTV ? 0 : (options.startPositionTicks || 0);
 	const hasExplicitSubtitle = options.subtitleStreamIndex != null;
@@ -595,15 +470,10 @@ export const getPlaybackInfo = async (itemId, options = {}) => {
 		options.item?.MediaStreams,
 		currentSession?.mediaSource?.MediaStreams
 	);
-	// Plex can't hand a bitmap track out on its own, so it burns one in whenever the TV can't read it from the file.
-	const subtitleIsPgs = serverType !== 'plex' && storedSettings.enablePgsRendering !== false &&
+	const subtitleIsPgs = storedSettings.enablePgsRendering !== false &&
 		!!requestedSubStream && isPgsSubtitleCodec(requestedSubStream.Codec);
 	const subtitleStreamIndex = subtitleIsPgs ? -1 : requestedSubtitleStreamIndex;
-	const sourceContainer = options.mediaSource?.Container || chosenSource?.Container || itemSources?.[0]?.Container ||
-		currentSession?.mediaSource?.Container;
-	const plexBurnsSubtitle = serverType === 'plex' && !options.forceDirectPlay && !!requestedSubStream && requestedSubStream.Codec !== 'none' &&
-		!plexReadsFromFile(requestedSubStream, sourceContainer, storedSettings.enablePgsRendering === false);
-	const enableDirectPlay = allowDirectPlay && options.enableDirectPlay !== false && !plexBurnsSubtitle;
+	const enableDirectPlay = allowDirectPlay && options.enableDirectPlay !== false;
 	// Auto starts on the link's last measurement, so direct play never waits on a test. Only a start that has to
 	// transcode, or a live one that can't be asked for again, measures first. The rest measure once the server
 	// answers with a transcode, further down.
@@ -622,16 +492,6 @@ export const getPlaybackInfo = async (itemId, options = {}) => {
 			(isBurnInSubtitleCodec(requestedSubStream.Codec) || isPgsSubtitleCodec(requestedSubStream.Codec)))) {
 		deviceProfile = {...deviceProfile, TranscodingProfiles: deviceProfile.TranscodingProfiles?.filter((p) => p.VideoCodec !== 'av1')};
 	}
-	if (serverType === 'silo') {
-		// eslint-disable-next-line no-use-before-define
-		return siloPlaybackResult({
-			itemId, options, api, creds, deviceProfile, maxBitrate, capabilities, storedSettings, allowDirectPlay, allowDirectStream,
-			startPositionTicks: requestedStartTime,
-			subtitleStreamIndex: hasExplicitSubtitle ? requestedSubtitleStreamIndex : undefined,
-			requestedSubtitleStreamIndex
-		});
-	}
-
 	const askPlaybackInfo = async (sourceId) => {
 		const info = await api.getPlaybackInfo(itemId, {
 			DeviceProfile: deviceProfile,
@@ -706,7 +566,7 @@ export const getPlaybackInfo = async (itemId, options = {}) => {
 
 		let mimeType;
 		if (playMethod === PlayMethod.Transcode) {
-			if (isHlsTranscode(url, mediaSource, serverType)) {
+			if (isHlsTranscode(url)) {
 				mimeType = 'application/x-mpegURL';
 			} else if (url.includes('.ts') || mediaSource.TranscodingContainer === 'ts') {
 				mimeType = 'video/mp2t';
@@ -789,7 +649,7 @@ export const getPlaybackInfo = async (itemId, options = {}) => {
 					audioStreamIndex = altStream.Index;
 					playbackInfo = altInfo;
 				}
-			} else if (mediaSource.TranscodingUrl && isHlsTranscode(mediaSource.TranscodingUrl, mediaSource, serverType)) {
+			} else if (mediaSource.TranscodingUrl && isHlsTranscode(mediaSource.TranscodingUrl)) {
 				// The server already declined direct play for this audio and offered an HLS
 				// transcode (video copied, audio converted). Keep it: the forced re-request
 				// below comes back as a progressive /stream URL, which webOS treats as ended
@@ -834,9 +694,8 @@ export const getPlaybackInfo = async (itemId, options = {}) => {
 
 	// A preferred subtitle the server picked on its own that turns out to be a bitmap track on a transcode
 	// would be burned in, which is far too slow for a source the user never asked to re-encode. It's asked
-	// again without it, so PGS still draws here from its .sup address. Plex can't hand out a bitmap track,
-	// so there the burn stays.
-	if (serverType !== 'plex' && !hasExplicitSubtitle && playMethod === PlayMethod.Transcode &&
+	// again without it, so PGS still draws here from its .sup address.
+	if (!hasExplicitSubtitle && playMethod === PlayMethod.Transcode &&
 			mediaSource.DefaultSubtitleStreamIndex != null && mediaSource.DefaultSubtitleStreamIndex >= 0) {
 		const resolvedSub = findSubtitleStreamByIndex(mediaSource.DefaultSubtitleStreamIndex, mediaSource.MediaStreams);
 		if (resolvedSub && (isPgsSubtitleCodec(resolvedSub.Codec) || isBurnInSubtitleCodec(resolvedSub.Codec))) {
@@ -929,7 +788,7 @@ export const getPlaybackInfo = async (itemId, options = {}) => {
 
 	let mimeType;
 	if (playMethod === PlayMethod.Transcode) {
-		if (isHlsTranscode(url, mediaSource, serverType)) {
+		if (isHlsTranscode(url)) {
 			mimeType = 'application/x-mpegURL';
 		} else if (url.includes('.ts') || mediaSource.TranscodingContainer === 'ts') {
 			mimeType = 'video/mp2t';
@@ -978,129 +837,9 @@ export const getPlaybackInfo = async (itemId, options = {}) => {
 	};
 };
 
-// Silo decides how a title plays and answers with one plan, so none of the negotiation above applies: the plan's
-// delivery is the play method and its address is the stream. Asked again while the title plays (another track, a
-// quality, a seek a remux can't make), Silo replans the same session.
-const siloPlaybackResult = async ({
-	itemId, options, api, creds, deviceProfile, maxBitrate, capabilities, storedSettings, allowDirectPlay, allowDirectStream,
-	startPositionTicks, subtitleStreamIndex, requestedSubtitleStreamIndex
-}) => {
-	const generation = endedHoldGeneration;
-	const askedFrom = currentSession;
-	const audioBefore = askedFrom?.audioStreamIndex;
-	await stopOnItsWay(itemId);
-	if (heldEndedOnServer(itemId)) {
-		tellEndedOnServer(itemId);
-		throw siloEndedOnServer(itemId);
-	}
-	let playbackInfo;
-	try {
-		playbackInfo = await api.getPlaybackInfo(itemId, {
-			DeviceProfile: deviceProfile,
-			StartTimeTicks: startPositionTicks,
-			AudioStreamIndex: options.audioStreamIndex,
-			SubtitleStreamIndex: subtitleStreamIndex,
-			MaxStreamingBitrate: maxBitrate,
-			MediaSourceId: options.mediaSourceId,
-			PinVersion: options.pinVersion === true,
-			// The original file failed here, or direct play is off for the whole item, and Silo is told so. Only
-			// these count: an audio change isn't a failure, and Silo moves off the file itself when the track
-			// asked for needs it.
-			DirectPlayFailed: !allowDirectPlay || options.directPlayFailed === true,
-			// The stream itself failed, whatever its delivery: a remux or transcode that errors is replaced too. A
-			// refusal of the direct routes (Tizen's fallback) follows a playback error as well.
-			PlaybackFailed: options.directPlayFailed === true || options.directRefused === true,
-			AudioNotNative: options.audioNotNative === true
-		}, options.item);
-	} catch (err) {
-		heardEndedOnServer(err, generation);
-		throw err;
-	}
-	const mediaSource = playbackInfo.MediaSources[0];
-	// A stop that outlasted the wait above found the admin's end while this plan was on its way: the new session
-	// is stopped again and the item stays turned away.
-	if (heldEndedOnServer(itemId)) {
-		if (currentSession?.playSessionId === playbackInfo.PlaySessionId) discardCurrentSession(); // eslint-disable-line no-use-before-define
-		api.reportPlaybackStopped({
-			ItemId: itemId,
-			PlaySessionId: playbackInfo.PlaySessionId,
-			MediaSourceId: mediaSource?.Id,
-			PositionTicks: 0
-		}).catch((e) => console.warn('[playback] Failed to stop the turned-away session:', e.message));
-		tellEndedOnServer(itemId);
-		throw siloEndedOnServer(itemId);
-	}
-	let playMethod = PlayMethod.Transcode;
-	if (mediaSource.SupportsDirectPlay) playMethod = PlayMethod.DirectPlay;
-	else if (mediaSource.SupportsDirectStream) playMethod = PlayMethod.DirectStream;
-	const url = mediaSource.SiloStreamUrl;
-	const isHls = mediaSource.TranscodingSubProtocol === 'hls';
-	const audioStreams = extractAudioStreams(mediaSource);
-	const subtitleStreams = extractSubtitleStreams(mediaSource, itemId, creds, storedSettings.assDirectPlay === false, url, playMethod,
-		storedSettings.enablePgsRendering === false);
-	// On another file than the one asked for (another version), an index from the old one names another track, so the
-	// plan's own tracks are the ones playing.
-	const movedFile = options.mediaSourceId != null && String(mediaSource.Id) !== String(options.mediaSourceId);
-	// A track the player switched to itself while Silo answered is still the one on, when the original file goes on.
-	const switched = askedFrom && currentSession === askedFrom && askedFrom.audioStreamIndex !== audioBefore &&
-		askedFrom.playSessionId === playbackInfo.PlaySessionId && String(askedFrom.mediaSourceId) === String(mediaSource.Id) &&
-		askedFrom.playMethod === PlayMethod.DirectPlay && playMethod === PlayMethod.DirectPlay;
-	const askedAudio = switched ? askedFrom.audioStreamIndex : options.audioStreamIndex;
-	const selectedAudio = movedFile ? mediaSource.DefaultAudioStreamIndex : askedAudio ?? mediaSource.DefaultAudioStreamIndex;
-
-	const replaced = currentSession;
-	replaceSession({
-		itemId,
-		playSessionId: playbackInfo.PlaySessionId,
-		mediaSourceId: mediaSource.Id,
-		liveStreamId: null,
-		mediaSource,
-		playMethod,
-		reportedPlayMethod: playMethod,
-		startPositionTicks: options.startPositionTicks || 0,
-		capabilities,
-		audioStreamIndex: selectedAudio,
-		subtitleStreamIndex: movedFile ? mediaSource.DefaultSubtitleStreamIndex ?? -1 : requestedSubtitleStreamIndex,
-		maxBitrate: options.maxBitrate,
-		// A seek Silo replans and an audio or subtitle switch ask again with the session, so they keep the version.
-		pinVersion: options.pinVersion === true,
-		allowDirectPlay,
-		allowDirectStream,
-		serverCredentials: creds
-	});
-	// Silo retired the playing session (it expired, or the server was reset) and this plan started a new one. A seek on
-	// webOS reports no start for it, so the new session's control lane opens here (a second start only refreshes it).
-	if (replaced?.itemId === itemId && replaced.playSessionId !== playbackInfo.PlaySessionId) {
-		api.reportPlaybackStart({ItemId: itemId, PlaySessionId: playbackInfo.PlaySessionId}).catch(() => {});
-	}
-
-	let mimeType;
-	if (isHls) mimeType = 'application/x-mpegURL';
-	else mimeType = getMimeType(mediaSource.Container) || mediaSource.SiloStreamMimeType;
-
-	return {
-		url,
-		playSessionId: playbackInfo.PlaySessionId,
-		mediaSourceId: mediaSource.Id,
-		mediaSource,
-		playMethod,
-		mimeType,
-		isAudio: false,
-		runTimeTicks: mediaSource.RunTimeTicks,
-		audioStreams,
-		subtitleStreams,
-		chapters: extractChapters(mediaSource),
-		defaultAudioStreamIndex: mediaSource.DefaultAudioStreamIndex,
-		selectedAudioStreamIndex: selectedAudio,
-		defaultSubtitleStreamIndex: mediaSource.DefaultSubtitleStreamIndex,
-		startPositionTicks
-	};
-};
-
 // The raw ASS or SSA file, which keeps its styling.
 export const getAssSubtitleUrl = (subtitleStream) => {
 	if (!subtitleStream?.isAss || !currentSession) return null;
-	if (servesSidecars(currentSession.serverCredentials)) return subtitleStream.deliveryUrl || null;
 
 	const {itemId, mediaSourceId, serverCredentials} = currentSession;
 	const serverUrl = serverCredentials?.serverUrl || jellyfinApi.getServerUrl();
@@ -1147,19 +886,6 @@ export const fetchSubtitleData = async (subtitleStream) => {
 	const apiKey = serverCredentials?.accessToken || jellyfinApi.getApiKey();
 
 	if (!subtitleStream.isTextBased) return null;
-
-	// Plex and Silo hand out a sidecar file as it is, so it's parsed here.
-	if (servesSidecars(serverCredentials)) {
-		if (!subtitleStream.deliveryUrl) return null;
-		try {
-			const response = await corsFreeFetch(subtitleStream.deliveryUrl);
-			if (!response.ok) throw new Error(`Failed to fetch subtitles: ${response.status}`);
-			return {TrackEvents: parseSubtitleText(await response.text())};
-		} catch (err) {
-			console.error('[Playback] Failed to fetch subtitle data:', err);
-			return null;
-		}
-	}
 
 	const base = `${serverUrl}/Videos/${itemId}/${mediaSourceId}/Subtitles/${subtitleStream.index}`;
 	const auth = `${jellyfinApi.getTokenParam(serverCredentials?.serverType)}=${apiKey}`;
@@ -1355,27 +1081,7 @@ export const changeAudioStream = async (streamIndex, currentPositionTicks, notNa
 	return newInfo;
 };
 
-// Whether the playing Silo stream still carries a token the session has since replaced. Silo checks the stream's
-// token= on every segment and range request, so the stream stops once that token expires. The session
-// refreshes at four fifths of a token's life, which leaves the old one time to be swapped out.
-const streamTokenReplaced = (url, serverUrl, currentToken) => {
-	const token = url && /[?&]token=([^&#]*)/.exec(url);
-	const server = String(serverUrl || '').replace(/\/+$/, '');
-	// A stream from another server is on that server's token.
-	if (!token || !server || !currentToken || !url.startsWith(`${server}/`)) return false;
-	return decodeURIComponent(token[1]) !== currentToken;
-};
-
-export const siloStreamTokenRenewed = () => streamTokenReplaced(currentSession?.mediaSource?.SiloStreamUrl,
-	jellyfinApi.getServerUrl(), jellyfinApi.getApiKey());
-
-// A seek the stream can't make itself (a Silo remux that only plays forward): the same title is asked for again at
-// the position, which Silo serves by replanning the session there.
-export const reanchorAt = (positionTicks) => (currentSession
-	? getPlaybackInfo(currentSession.itemId, {...currentSession, item: currentSessionItem(), startPositionTicks: positionTicks})
-	: null);
-
-// `positionTicks` is where the new stream starts, for Silo, which replans the session there.
+// `positionTicks` is where the new stream starts.
 export const changeSubtitleStream = async (streamIndex, positionTicks) => {
 	if (!currentSession) return null;
 
@@ -1420,20 +1126,6 @@ const stopRequest = (positionTicks) => {
 	serverUrl = serverUrl.trim().replace(/\/+$/, '');
 	if (!/^https?:\/\//i.test(serverUrl)) serverUrl = 'http://' + serverUrl;
 
-	// Silo's stop is a DELETE with the account's headers, which a beacon can't send. Silo ends a session that stops
-	// reporting on its own.
-	if (isSiloCreds(creds)) return null;
-
-	// Plex takes its stop as a timeline report, all of it in the address.
-	if (isPlexCreds(creds)) {
-		const endpoint = apiForSession(currentSession).stoppedTimelineUrl({
-			ItemId: currentSession.itemId,
-			PlaySessionId: currentSession.playSessionId,
-			PositionTicks: positionTicks || 0
-		});
-		return endpoint ? {endpoint, json: ''} : null;
-	}
-
 	const liveStreamId = currentSession.liveStreamClosed ? null : currentSession.liveStreamId;
 	return {
 		endpoint: `${serverUrl}/Sessions/Playing/Stopped?${jellyfinApi.getTokenParam(creds?.serverType)}=${encodeURIComponent(token)}`,
@@ -1448,23 +1140,6 @@ const stopRequest = (positionTicks) => {
 			SubtitleStreamIndex: currentSession.subtitleStreamIndex
 		})
 	};
-};
-
-// Page scripts freeze once the app is in the background on Fire TV and on Xbox,
-// so the shell that hosts the page gets what it needs to end the session itself.
-let shellBridge = null;
-loadShellBridge().then((mod) => {
-	shellBridge = mod;
-});
-
-const shareStopWithShell = (positionTicks) => {
-	if (!shellBridge) return;
-	const request = stopRequest(positionTicks);
-	shellBridge.postToShell('PLAYBACK_SESSION', request && {
-		stopUrl: request.endpoint,
-		headers: {'Content-Type': 'application/json'},
-		body: request.json
-	});
 };
 
 export const reportStart = async (positionTicks = 0) => {
@@ -1493,8 +1168,6 @@ export const reportStart = async (positionTicks = 0) => {
 
 export const reportProgress = async (positionTicks, options = {}) => {
 	if (!currentSession) return;
-	const reporting = currentSession.playSessionId;
-	const generation = endedHoldGeneration;
 
 	try {
 		const api = apiForSession(currentSession);
@@ -1517,36 +1190,10 @@ export const reportProgress = async (positionTicks, options = {}) => {
 			info.EventName = options.eventName;
 		}
 
-		shareStopWithShell(positionTicks);
 		await api.reportPlaybackProgress(info);
 	} catch (e) {
-		// Only the session still playing closes the player: a report the viewer retired (a stop, another item)
-		// closes nothing. A replan keeps Silo's session id, so a report sent before one still counts. Backgrounding
-		// sends Silo no stop, so its session still plays.
-		if (!isEndedOnServer(e) || currentSession?.playSessionId !== reporting) return;
-		if (!holdEndedOnServer(e.itemId, generation)) return;
-		stopProgressReporting(); // eslint-disable-line no-use-before-define
-		tellEndedOnServer(e.itemId);
+		console.warn('[playback] Failed to report progress:', e.message);
 	}
-};
-
-const sessionServerKey = (session) => siloServerKey(session.serverCredentials?.serverUrl || jellyfinApi.getServerUrl());
-
-// Whether the player plays this Silo session on this server. A replan keeps the session id, so it holds through one.
-export const playsSiloSession = (baseUrl, playSessionId) => Boolean(currentSession && playSessionId &&
-	currentSession.playSessionId === playSessionId && sessionServerKey(currentSession) === siloServerKey(baseUrl));
-
-// An admin terminated the playing session from Silo's dashboard: Silo has already ended it, so the player stops at
-// once, as it does on a progress report refused with 410, and says why. Any other session is left alone.
-export const endSessionByServer = (playSessionId, reason = null, retire = null) => {
-	if (!currentSession || currentSession.playSessionId !== playSessionId) return false;
-	const itemId = currentSession.itemId;
-	if (!holdEndedOnServer(itemId, endedHoldGeneration)) return false;
-	// The session is already over on Silo, so the player's stop doesn't ask Silo again and wait on the answer.
-	retire?.();
-	stopProgressReporting(); // eslint-disable-line no-use-before-define
-	tellEndedOnServer(itemId, reason);
-	return true;
 };
 
 const sendStopRequest = ({endpoint, json}) => {
@@ -1609,7 +1256,6 @@ let backgroundStopFired = false;
 
 export const reportBackgroundStop = (positionTicks) => {
 	if (!currentSession) return;
-	shareStopWithShell(positionTicks);
 	reportStopBeacon(positionTicks);
 	// The reporting loop stops, so it can't revive the session the server was just told to end.
 	stopProgressReporting();
@@ -1628,7 +1274,6 @@ export const consumeBackgroundStopFired = () => {
 // went out, so nothing reports on it again.
 export const discardCurrentSession = () => {
 	currentSession = null;
-	shareStopWithShell(null);
 	stopProgressReporting();
 };
 
@@ -1644,27 +1289,18 @@ export const reportStop = async (positionTicks) => {
 
 	// A beacon already sent this exact stop.
 	if (stopKey(session, positionTicks) !== session.lastStopBeaconKey) {
-		const generation = endedHoldGeneration;
 		const liveStream = reportedLiveStream(session);
 		if (liveStream) session.liveStreamClosed = true;
-		let stopping = null;
 		try {
-			stopping = apiForSession(session).reportPlaybackStopped({
+			await apiForSession(session).reportPlaybackStopped({
 				ItemId: session.itemId,
 				PlaySessionId: session.playSessionId,
 				MediaSourceId: session.mediaSourceId,
 				...liveStream,
 				PositionTicks: positionTicks
 			});
-			stopsOnTheirWay.set(session.itemId, stopping);
-			// Silo found an admin had already ended it: a fallback or reload starting the item again is turned away.
-			// A start that gave up waiting for this stop already plays the item again, so its player is told.
-			if ((await stopping)?.endedOnServer && holdEndedOnServer(session.itemId, generation) &&
-				currentSession?.itemId === session.itemId) tellEndedOnServer(session.itemId);
 		} catch (e) {
 			console.warn('[playback] Failed to report stop:', e.message);
-		} finally {
-			if (stopping && stopsOnTheirWay.get(session.itemId) === stopping) stopsOnTheirWay.delete(session.itemId);
 		}
 	}
 
@@ -1707,14 +1343,6 @@ export const updateCurrentSession = (updates) => {
 	if (!currentSession) return;
 	if (updates.audioStreamIndex !== undefined) {
 		currentSession.audioStreamIndex = updates.audioStreamIndex;
-		// Silo plans from the track the player plays, which can be one it switched to itself.
-		if (isSiloCreds(currentSession.serverCredentials)) {
-			try {
-				getApiForItem(currentSessionItem()).noteAudioPlaying?.(currentSession.playSessionId, updates.audioStreamIndex);
-			} catch (e) {
-				console.warn('[playback] Silo couldn\'t note the playing audio:', e.message);
-			}
-		}
 	}
 	if (updates.subtitleStreamIndex !== undefined) {
 		currentSession.subtitleStreamIndex = updates.subtitleStreamIndex;

@@ -1,6 +1,6 @@
 import $L from '../services/i18n.js';
 
-// Moonbase names the holiday by id, so the row title is built here on every draw.
+// the plugin names the holiday by id, so the row title is built here on every draw.
 export const seasonalTitle = (holiday) => {
 	switch (holiday) {
 		case 'newYear': return $L("New Year's");

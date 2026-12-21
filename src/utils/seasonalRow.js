@@ -1,12 +1,12 @@
-// The seasonal Home row follows the viewer's country. Moonbase decides the holiday, these are
+// The seasonal Home row follows the viewer's country. the plugin decides the holiday, these are
 // the names it uses and the settings the clients share with it.
 
 export const SEASONAL_HOLIDAYS = ['newYear', 'valentines', 'easter', 'pride', 'halloween', 'thanksgiving', 'christmas', 'lunarNewYear', 'diwali'];
 
-// Only the countries Moonbase tells apart, plus Other for everyone else.
+// Only the countries the plugin tells apart, plus Other for everyone else.
 export const SEASONAL_COUNTRY_OPTIONS = ['auto', 'US', 'CA', 'other'];
 
-// Moonbase reads this as "no country, and don't fall back to the server's".
+// the plugin reads this as "no country, and don't fall back to the server's".
 const COUNTRY_OTHER_PARAM = 'ZZ';
 
 export const twoLetterCountry = (value) => {

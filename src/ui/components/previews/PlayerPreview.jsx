@@ -33,7 +33,7 @@ const FAKE_DURATION_MS = 3600000
 // The episode the controls play: chapters, a season, a subtitle track, a second audio track, a cast and a next episode.
 const SAMPLE_OSD = {
   isLive: false, nextEpisode: true, audioCount: 2, subtitleCount: 1, chapterCount: SAMPLE_CHAPTERS.length, canDownload: true,
-  hasCast: true, selectedQuality: null, sleepOn: false, canBrowseEpisodes: true, isFavorite: false, canFavorite: true, inParty: false,
+  hasCast: true, selectedQuality: null, sleepOn: false, canBrowseEpisodes: true, isFavorite: false, canFavorite: true,
 }
 const NO_GLOW = { x: 0, y: 0, w: 0, h: 0, r: 0, shadow: undefined }
 const DESC_SHADE = () => gradientUrl({ w: 960, h: 540, angle: 90, stops: [['#000000d9', 0], ['#0000004d', 1]] })

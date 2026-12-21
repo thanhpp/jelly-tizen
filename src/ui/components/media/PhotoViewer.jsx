@@ -313,7 +313,7 @@ export default function PhotoViewer(props) {
   }
 
   // opts: more (how many more the folder holds), videos (a slideshow plays videos) and playable (the
-  // page can play a video at all, which it can't in a SyncPlay group or a Watch Party).
+  // page can play a video at all).
   const open = (item, items, opts) => {
     const o = opts || {}
     my.list = viewerItems(items, item)

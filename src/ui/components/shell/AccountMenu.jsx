@@ -5,53 +5,29 @@ import ProfileCarousel, { carouselHeight } from '../account/ProfileCarousel.jsx'
 import PillRow from '../account/PillRow.jsx'
 import { switcherColors } from '../account/look.js'
 import { rowFont, rowUiFont } from '../settings/rowFont.js'
-import { getUserImageUrl, refreshSavedSiloAvatars } from '../../../services/jellyfinApi.js'
-import * as multiServerManager from '../../../services/multiServerManager.js'
-import * as settings from '../../../state/settings.js'
-import { loadServers } from '../../../state/auth.js'
+import { getUserImageUrl } from '../../../services/jellyfinApi.js'
 import { avatarsAvailable } from '../../../state/avatars.js'
 import { getStore } from '../../../state/store.js'
 
-const BRAND_NAMES = { jellyfin: 'Jellyfin', emby: 'Emby', plex: 'Plex', silo: 'Silo' }
-const ts = (v) => (v ? Date.parse(v) || 0 : 0)
-const byName = (a, b) => (a.username || '').localeCompare(b.username || '', undefined, { sensitivity: 'base' })
-
-// The saved accounts in the order the serverSortBy setting asks for.
-const sorted = (list) => {
-  const by = settings.get('serverSortBy') || 'name'
-  const out = list.slice()
-  if (by === 'recent') return out.sort((a, b) => ts(b.lastConnected) - ts(a.lastConnected) || byName(a, b))
-  if (by === 'added') return out.sort((a, b) => ts(b.addedDate) - ts(a.addedDate) || byName(a, b))
-  return out.sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }) || byName(a, b))
-}
-
-// The account menu, opened from the nav's avatar: Switch User over a dark scrim, every saved
-// account in the profile carousel (the active one ticked and marked Active), and Add User, Select
-// Server, Choose an avatar when the server offers it, Sign Out and, when anyone else is saved,
-// Sign Out All Users. It's drawn in the theme's accent. It loads the accounts and takes focus as it
-// mounts, keeps every key, and tells the holder what was picked through
-// onAccountMenu(action, account), Back being 'close'.
-// shortcut: there's no Remove User here, since earlier versions only offered it to a pointer.
+// The account menu, opened from the nav's avatar: the signed-in user over a dark scrim, with
+// Choose an avatar when the server offers it and Sign Out. It's drawn in the theme's accent. It
+// takes focus as it mounts, keeps every key, and tells the holder what was picked through
+// onAccountMenu(action), Back being 'close'.
 export default function AccountMenu(props) {
   const store = getStore()
   const [items, setItems] = createSignal([])
   const [start, setStart] = createSignal(0)
   const [signedIn, setSignedIn] = createSignal('')
-  const [others, setOthers] = createSignal(false)
   const [canAvatar, setCanAvatar] = createSignal(false)
   const colors = switcherColors()
   let carousel
   let pills
   let open = false
-  const tell = (action, account) => props.onAccountMenu && props.onAccountMenu(action, account)
+  const tell = (action) => props.onAccountMenu && props.onAccountMenu(action)
   const pillList = () => {
-    const list = [
-      { id: 'addUser', label: $L('Add User'), icon: 'person' },
-      { id: 'addServer', label: $L('Select Server'), icon: 'home' },
-    ]
+    const list = []
     if (canAvatar()) list.push({ id: 'avatar', label: $L('Choose an avatar') })
     list.push({ id: 'signOut', label: $L('Sign Out') })
-    if (others()) list.push({ id: 'signOutAll', label: $L('Sign Out All Users'), danger: true })
     return list
   }
   // The carousel sits centered between the header and the pills (24dp padding), at the height the
@@ -66,43 +42,22 @@ export default function AccountMenu(props) {
     pills.setFocus()
   }
   onMount(async () => {
-    const { all, active: current } = await loadServers()
-    const list = sorted(all)
-    const active = current ? list.findIndex((s) => s.serverId === current.serverId && s.userId === current.userId) : -1
-    const me = active >= 0 ? list[active] : null
-    setStart(Math.max(0, active))
-    const build = () =>
-      list.map((s, i) => {
-        const on = i === active
-        const tag = on && store.user && store.user.PrimaryImageTag ? store.user.PrimaryImageTag : s.primaryImageTag
-        const brand = BRAND_NAMES[s.serverType || 'jellyfin']
-        const lines = [{ text: brand ? `${s.name} · ${brand}` : s.name }]
-        if (on) lines.push({ text: $L('Active'), accent: true })
-        return {
-          key: `${s.serverId}-${s.userId}`,
-          id: s.userId,
-          name: s.username,
-          imageUrl: getUserImageUrl(s.url, s.userId, tag, s.serverType),
-          badge: on ? 'active' : null,
-          lines,
-          server: s,
-        }
-      })
-    setItems(build())
-    // Silo lists only the signed-in account's profiles, so the other accounts' pictures are read with their own logins.
-    if (list.some((s) => s.serverType === 'silo')) {
-      refreshSavedSiloAvatars(list).then((recorded) => recorded && setItems(build()))
-    }
-    // Sign Out already takes a Silo profile's whole household, so Sign Out All Users is only
-    // offered for more than that.
-    setOthers(me ? list.some((s) => s !== me && !multiServerManager.sameSiloHousehold(s, me)) : list.length > 1)
-    setSignedIn(me ? $L('Signed in as {user} on {server}').replace('{user}', me.username || '').replace('{server}', me.name || '') : '')
+    const user = store.user
+    setItems(user ? [{
+      key: user.Id,
+      id: user.Id,
+      name: user.Name,
+      imageUrl: getUserImageUrl(store.serverUrl, user.Id, user.PrimaryImageTag),
+      badge: 'active',
+      lines: [{ text: store.serverName || store.serverUrl }, { text: $L('Active'), accent: true }],
+    }] : [])
+    setSignedIn(user ? $L('Signed in as {user} on {server}').replace('{user}', user.Name || '').replace('{server}', store.serverName || '') : '')
     // Slow or failed, Choose an avatar just stays out of the pills.
     avatarsAvailable().then(setCanAvatar, () => setCanAvatar(false))
     open = true
     carousel.setIndex(start())
     if (items().length) carousel.setFocus()
-    else focusPills('addUser')
+    else focusPills('signOut')
   })
   const onPill = (id) => tell(id)
   return (
@@ -114,7 +69,7 @@ export default function AccountMenu(props) {
       // Down goes from the carousel to the pill nearest its middle, and Up goes back.
       onDown={() => {
         if (!open || hasFocus(pills)) return true
-        let best = 'addUser'
+        let best = 'signOut'
         let bestD = Infinity
         pills.laid().forEach((p) => {
           const d = Math.abs(p.x + p.w / 2 - 960)
@@ -137,7 +92,7 @@ export default function AccountMenu(props) {
       onKeyPress={() => true}
     >
       <text fontFamily={rowUiFont('bold')} fontSize={40.07} lineHeight={46.88} x={96.84} y={67.08} color={colors.base}>
-        {$L('Switch User')}
+        {$L('Account')}
       </text>
       <text
         fontFamily={rowFont(signedIn())}
@@ -159,7 +114,7 @@ export default function AccountMenu(props) {
         lineH={31.25}
         roboto
         onCarouselIndex={setStart}
-        onCarouselActivate={(item) => tell(item.badge === 'active' ? 'close' : 'switch', item.server)}
+        onCarouselActivate={() => tell('close')}
       />
       <PillRow ref={(n) => (pills = n)} y={943.13} pills={pillList()} colors={colors} onPill={onPill} onPointerPill={(id) => focusPills(id)} />
     </view>

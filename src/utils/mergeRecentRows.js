@@ -4,7 +4,6 @@
 
 import $L from '../services/i18n.js';
 
-import {foldCopies} from './mergedCopies';
 import {parseServerDate} from './serverDate';
 
 const MERGED_ROW_LIMIT = 16;
@@ -40,9 +39,8 @@ export const latestAddedDate = (item) => {
 // Takes [{lib, items}] and folds them into one group per collection type, newest first by dateOf
 // with undated items last. A season card only carries the date its show first arrived, so a card
 // counts as no older than the cards after it in its own row, which keeps each row in its server's
-// order. With foldCopies, as merged libraries show it, two servers' copies of a title are one card
-// that carries the other copies, the newest one leading.
-export const mergeRecentRows = (entries, dateOf, {foldCopies: fold = false} = {}) => {
+// order.
+export const mergeRecentRows = (entries, dateOf) => {
 	const byType = new Map();
 	for (let i = 0; i < entries.length; i++) {
 		const collectionType = (entries[i].lib?.CollectionType || '').toLowerCase();
@@ -75,17 +73,16 @@ export const mergeRecentRows = (entries, dateOf, {foldCopies: fold = false} = {}
 		for (let i = 0; i < group.length; i++) {
 			const item = group[i].item;
 			// Two servers can use the same id, so a folding row knows an item by its server too.
-			const key = fold ? `${item?._serverId || ''}|${item?.Id}` : item?.Id;
+			const key = item?.Id;
 			if (!item?.Id || seen[key]) continue;
 			seen[key] = true;
 			kept.push(item);
 		}
 		if (!kept.length) return;
-		const items = fold ? foldCopies(kept) : kept;
-		rows.push({
+				rows.push({
 			collectionType,
 			cardType: collectionType === 'music' ? 'square' : 'portrait',
-			items: items.slice(0, MERGED_ROW_LIMIT)
+			items: kept.slice(0, MERGED_ROW_LIMIT)
 		});
 	});
 	return rows;

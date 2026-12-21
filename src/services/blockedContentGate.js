@@ -5,7 +5,6 @@
 // a series already seen with a blocked rating, which stays blocked.
 
 import * as jellyfinApi from './jellyfinApi';
-import {getApiForItem} from './connectionPool';
 import {getBlockedSeriesIds, isRatingBlocked, loadParentalControls, rememberSeriesBlocked} from './parentalControls';
 
 const LOOKUP_TIMEOUT_MS = 3000;
@@ -64,7 +63,7 @@ const resolveSeriesRating = async (item) => {
 
 	// One request even when a whole season is queued.
 	if (!inFlight.has(seriesId)) {
-		const api = getApiForItem(item) || jellyfinApi.api;
+		const api = jellyfinApi.api;
 		inFlight.set(seriesId, withTimeout(Promise.resolve().then(() => api.getItem(seriesId))).then(ownRating));
 	}
 

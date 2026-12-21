@@ -4,9 +4,7 @@
 // Theme Music on Home Rows. Whoever started it lets go with releaseThemeMusic, which fades it out, so
 // a page opening over another doesn't cut off the song the new page just started. The app going to
 // the background stops it, and the song comes back when the app does.
-import { api as activeApi, getApiKey, getServerType, getServerUrl, getTokenParam } from '../services/jellyfinApi.js'
-import { getApiForItem } from '../services/connectionPool.js'
-import { withPlexToken } from '../utils/plexUrls.js'
+import { api as activeApi, getApiKey, getServerUrl, getTokenParam } from '../services/jellyfinApi.js'
 import { isSeerrOnlyItem } from '../utils/seerrTarget.js'
 import { audio as music } from './audioPlayer.js'
 import { watchAppVisible } from './browseCache.js'
@@ -63,21 +61,14 @@ const silence = () => {
   el.load()
 }
 
-// The song's stream: Silo hands out a link per play, Plex plays the theme's own path, and Jellyfin
-// and Emby stream it as mp3.
-const songUrl = async (api, via, ownerId, songId) => {
-  if (api.getThemeSongUrl) return api.getThemeSongUrl(ownerId, songId)
-  const base = (via && via._serverUrl) || getServerUrl()
-  const token = (via && via._serverAccessToken) || getApiKey()
-  const type = (via && via._serverType) || getServerType()
-  if (type === 'plex') return withPlexToken(base.replace(/\/+$/, '') + songId, token)
-  return `${base}/Audio/${encodeURIComponent(songId)}/stream?static=true&audioCodec=mp3&audioBitrate=128000&${getTokenParam(type)}=${encodeURIComponent(token)}`
-}
+// The song's stream, as mp3.
+const songUrl = (songId) =>
+  `${getServerUrl()}/Audio/${encodeURIComponent(songId)}/stream?static=true&audioCodec=mp3&audioBitrate=128000&${getTokenParam()}=${encodeURIComponent(getApiKey())}`
 
 // `server` is the other server's record when the title is from one (Details' props.server).
-export const playThemeMusic = async (who, item, server) => {
+export const playThemeMusic = async (who, item) => {
   owner = who
-  asked = { item, server }
+  asked = { item }
   if (!settings.get('themeMusicEnabled') || (music.active && music.playing) || shell.timesUp) return
   // There's no theme song for a title the server has never heard of.
   if (!item || isSeerrOnlyItem(item) || TYPES.indexOf(item.Type) < 0) return releaseThemeMusic(who)
@@ -90,12 +81,12 @@ export const playThemeMusic = async (who, item, server) => {
   const my = gen
   sourceId = id
   try {
-    const api = getApiForItem(server || item) || activeApi
+    const api = activeApi
     const res = await api.getThemeSongs(id)
     const songs = (res && res.Items) || []
     if (my !== gen || !songs.length) return
     const song = songs[Math.floor(Math.random() * songs.length)]
-    const url = await songUrl(api, server || item, (res && res.OwnerId) || id, song.Id)
+    const url = songUrl(song.Id)
     if (my !== gen || !url) return
     const a = element()
     a.loop = settings.get('themeMusicLoop') !== false
@@ -124,5 +115,5 @@ export const stopThemeMusic = () => releaseThemeMusic(owner)
 
 watchAppVisible((hidden) => {
   if (hidden) return silence()
-  if (owner && asked) playThemeMusic(owner, asked.item, asked.server)
+  if (owner && asked) playThemeMusic(owner, asked.item)
 })

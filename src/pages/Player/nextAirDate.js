@@ -1,7 +1,6 @@
 // When the series' next episode airs, for the end card of an episode the library has nothing after
 // yet. Null when nothing is known to air next.
 import { api as jellyfinApi, getApiKey, getServerUrl } from '../../services/jellyfinApi.js'
-import { getApiForItem } from '../../services/connectionPool.js'
 import { fetchUpcomingEpisode } from '../../utils/upcomingEpisode.js'
 import { daysBetween, followsEpisode } from '../../utils/calendarEntries.js'
 import { parseAirDate } from '../../utils/serverDate.js'
@@ -11,12 +10,12 @@ export const findNextAirDate = async (item, s) => {
   if (!item || item.Type !== 'Episode' || !item.SeriesId) return null
   try {
     // The lookup goes by the series' provider ids, which the episode doesn't carry.
-    const series = await (getApiForItem(item) || jellyfinApi).getItem(item.SeriesId)
+    const series = await jellyfinApi.getItem(item.SeriesId)
     const info = await fetchUpcomingEpisode({
       item: series,
       settings: s,
-      serverUrl: item._serverUrl || getServerUrl(),
-      serverToken: item._serverAccessToken || getApiKey(),
+      serverUrl: getServerUrl(),
+      serverToken: getApiKey(),
     })
     const date = info && parseAirDate(info.airDate)
     if (!date || daysBetween(new Date(), date) < 0) return null

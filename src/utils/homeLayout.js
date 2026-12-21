@@ -4,14 +4,14 @@
 // drops a stored homeSections when it gets a homeRowOrder without one, taking every other client's
 // disabled rows and plugin rows with it.
 
-import {PICK_SOURCES, isPickedRow, isSeerrSliderRow, isServerSectionRow, makePickedRow, makeSeerrSliderRow} from './pickedRows';
+import {PICK_SOURCES, isPickedRow, isSeerrSliderRow, makePickedRow, makeSeerrSliderRow} from './pickedRows';
 
 const official = (id, title, listname, mediatype) => (
 	{id, title, source: 'mdblist', type: 'list', params: {username: 'official', listname, mediatype}}
 );
 const service = (id, name, type) => ({id, title: `Popular on ${name}`, source: 'tmdb_discover', type, regional: true});
 
-// The outside chart rows Moonbase's custom rows endpoint fills. A regional chart also sends the
+// The outside chart rows the plugin's custom rows endpoint fills. A regional chart also sends the
 // viewer's country.
 export const CHART_ROWS = [
 	official('mdblist_most_watched_week_movies', 'Most Watched Movies This Week', 'most-watched-week', 'movie'),
@@ -227,10 +227,6 @@ const pickedRowFromSection = (section) => {
 			name: section.pluginDisplayText || ''
 		});
 	}
-	// Silo's own sections carry the section id in pluginSection, the way Moonfin Core and Moonbase write them.
-	if (source === 'server' && section.pluginSection) {
-		return makePickedRow({source, serverUrl: section.serverId || '', itemId: String(section.pluginSection), name: section.pluginDisplayText || ''});
-	}
 	if (!PICK_SOURCES[source] || !section.pluginAdditionalData || !section.serverId) return undefined;
 	return makePickedRow({
 		source,
@@ -296,7 +292,6 @@ const rowToSection = (row, order) => {
 	if (isSeerrSliderRow(row)) {
 		return {...plugin, pluginSource: 'seerr', pluginSection: row.sliderId, pluginAdditionalData: row.sliderType};
 	}
-	if (isServerSectionRow(row)) return {...plugin, pluginSource: 'server', pluginSection: row.itemId};
 	if (isPickedRow(row)) {
 		return {...plugin, pluginSource: row.source, pluginSection: PICK_SOURCES[row.source].section, pluginAdditionalData: row.itemId};
 	}

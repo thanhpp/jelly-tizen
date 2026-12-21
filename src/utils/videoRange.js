@@ -56,7 +56,7 @@ export const baseLayerLabel = (videoStream) => {
 // The digits after DoviProfile in Emby's sub type, such as 81.
 const embyDolbyVisionSubType = (videoStream) => (/doviprofile(\d+)/i.exec(videoStream.ExtendedVideoSubType || '') || [])[1] || '';
 
-// Jellyfin, Silo and Plex give the profile in DvProfile. Emby's sub type starts with it, except for
+// Jellyfin gives the profile in DvProfile. Emby's sub type starts with it, except for
 // profile 10 (DoviProfile10x).
 export const dolbyVisionProfile = (videoStream) => {
 	if (videoStream.DvProfile > 0) return Number(videoStream.DvProfile);
@@ -141,7 +141,7 @@ const transcodeReasonsOf = (mediaSource, params) => {
 };
 
 // Jellyfin and Emby report PlayMethod Transcode even when only audio is re-encoded and the video
-// stream is copied untouched; Plex carries its per-stream decision on IsVideoDirect.
+// stream is copied untouched.
 export const isVideoCopiedTranscode = (mediaSource) => {
 	if (!mediaSource) return false;
 	if (typeof mediaSource.IsVideoDirect === 'boolean') return mediaSource.IsVideoDirect;

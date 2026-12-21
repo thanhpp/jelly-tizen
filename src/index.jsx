@@ -10,7 +10,7 @@ import { initStorage, getFromStorage } from './services/storage.js'
 import { loadSettings } from './state/settings.js'
 import { loadSavedThemes } from './ui/theme.js'
 import { paceArrowKeys, registerKeys } from './utils/keys.js'
-import { isTizen, isWebOS } from './platform.js'
+import { isTizen } from './platform.js'
 import { legacy } from './ui/tier.js'
 import { measureFonts, onThemeFonts } from './ui/text.js'
 import { getActivePage } from './state/pages.js'
@@ -170,7 +170,7 @@ const boot = async () => {
   if (Config.rendererOptions.createImageBitmapSupport === 'auto') keepBitmapSupport(renderer.stage.txManager)
   registerDefaultShaders(renderer.stage.shManager)
   renderer.stage.renderer.textDefer = TEXT_DEFER
-  loadFonts(rendererFonts(isWebOS()))
+  loadFonts(rendererFonts())
   onThemeFonts((name) => loadFonts(themeFonts(name)).catch((e) => console.warn('[boot] theme fonts', e)))
   // The renderer asks for a font launch skipped when text first uses it (scripts/patch-renderer.mjs).
   const askedFonts = {}
@@ -181,15 +181,10 @@ const boot = async () => {
     if (font) loadFonts([font]).catch((e) => console.warn('[boot] font', family, e))
   }
 
-  // A handle for DevTools, tools/cdp.mjs and the component lab.
-  window.__moonfin = { getActivePage, getStore, auth, router, renderer, activeElement }
+  // A handle for DevTools, tools/cdp.mjs and the component lab, in development only.
+  if (import.meta.env.DEV) window.__moonfin = { getActivePage, getStore, auth, router, renderer, activeElement }
 
   render(() => <App />)
-
-  // The watch party engine loads once the first screens have drawn.
-  setTimeout(() => {
-    import('./state/watchParty.js').then((p) => p.start()).catch((e) => console.warn('[boot] watch party', e))
-  }, 4000)
 }
 
 boot()

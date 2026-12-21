@@ -8,7 +8,6 @@ import { theme, navOnLeft, rgba } from '../../theme.js'
 import { hex } from '../../color.js'
 import * as settings from '../../../state/settings.js'
 import { api } from '../../../services/jellyfinApi.js'
-import { getApiForItem } from '../../../services/connectionPool.js'
 import { resolveOverlayColor } from '../../../theme/overlayColors.js'
 import { focusNav } from '../../../app/focus.js'
 import { pointerFocus } from '../../../app/pointer.js'
@@ -99,7 +98,7 @@ export const createTreeButtons = (bar, props, slides, item, has) => {
     const id = it.Id
     const next = !isFav()
     setFavorites({ ...favorites(), [id]: next })
-    const client = getApiForItem(it) || api
+    const client = api
     client.setFavorite(id, next).catch(() => setFavorites({ ...favorites(), [id]: !next }))
   }
   const sideways = (d) => {

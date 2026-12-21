@@ -1,6 +1,4 @@
-import {getApiKey, getAuthHeader, getServerType, getServerUrl} from './jellyfinApi';
-import {moonbaseEndpoint} from './moonbaseEndpoint';
-import {isPlexServer} from '../utils/plexUrls';
+import {getAuthHeader, getServerUrl} from './jellyfinApi';
 import {mediaServerQueue} from '../utils/requestQueue';
 import {getFromStorage, saveToStorage} from './storage';
 
@@ -52,8 +50,7 @@ let featureOffAt = 0;
 // The audio half can be off while filler markers stay on, so it latches on its own.
 let itemFeatureOffAt = 0;
 
-// Moonbase for Silo has no anime markers.
-const featureOff = () => getServerType() === 'silo' || (featureOffAt > 0 && (Date.now() - featureOffAt) < CACHE_TTL_MS);
+const featureOff = () => featureOffAt > 0 && (Date.now() - featureOffAt) < CACHE_TTL_MS;
 const itemFeatureOff = () => featureOff() || (itemFeatureOffAt > 0 && (Date.now() - itemFeatureOffAt) < CACHE_TTL_MS);
 
 const normalizeId = (id) => String(id || '').replace(/-/g, '').toLowerCase();
@@ -75,17 +72,12 @@ const isNegativelyCached = (key) => {
 
 export const areAnimeMarkersEnabled = (settings) => !!settings?.useMoonfinPlugin;
 
-// The plugin answers at the server, or on Plex at Moonbase for Plex beside it. A Plex server without one answers as a
-// 404 would.
+// The plugin answers at the server.
 const request = async (baseUrl, path, signal) => {
-	const endpoint = isPlexServer(baseUrl)
-		? await moonbaseEndpoint(baseUrl, getApiKey())
-		: {base: baseUrl, headers: {'Authorization': getAuthHeader()}};
-	if (!endpoint) return {ok: false, status: 404};
-	const options = {headers: endpoint.headers};
+	const options = {headers: {'Authorization': getAuthHeader()}};
 	if (signal) options.signal = signal;
 
-	return mediaServerQueue.run(() => (endpoint.fetch || fetch)(`${endpoint.base}${path}`, options));
+	return mediaServerQueue.run(() => fetch(`${baseUrl}${path}`, options));
 };
 
 // Markers for every episode of one series, keyed by episode id.

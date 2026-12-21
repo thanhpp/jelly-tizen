@@ -11,7 +11,7 @@ export const discoverRegion = (user, publicSettings) =>
 	filled(user?.settings?.discoverRegion) || filled(publicSettings?.discoverRegion) || 'US';
 
 // The rating Seerr's own page shows: the country's first release that has one for a movie, its
-// rating for a show, and otherwise the single US rating Silo sends.
+// rating for a show.
 export const parentalRating = (details, region) => {
 	for (const entry of details?.releases?.results || []) {
 		if (entry?.iso_3166_1 !== region) continue;

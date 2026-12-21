@@ -60,7 +60,7 @@ assert.equal(clientFits(show({}), { progress: 'started' }, {}), false)
 assert.equal(clientFits(show({}), { progress: 'new' }, {}), true)
 assert.equal(clientFits(show({ PlayedPercentage: 12 }), { progress: 'new' }, {}), false)
 assert.equal(clientFits(show({ Played: true }), { progress: 'new' }, {}), false)
-// Emby and Plex give only the unplayed count.
+// Emby gives only the unplayed count.
 const counted = (unplayed) => ({ Type: 'Series', RecursiveItemCount: 40, UserData: { UnplayedItemCount: unplayed } })
 assert.equal(clientFits(counted(36), { progress: 'started' }, {}), true)
 assert.equal(clientFits(counted(40), { progress: 'started' }, {}), false)
@@ -78,10 +78,9 @@ assert.equal(nextRelax(r, { seen: true, genre: true }), 'library')
 assert.equal(nextRelax(r, { seen: true, genre: true, library: true }), null)
 
 // The count line only shows a number it's sure of.
-assert.equal(exactCount({ type: 'movie' }, {}, { total: 618, fetched: 100 }, 100, false), 618)
-assert.equal(exactCount({ type: 'movie', time: 'short' }, {}, { total: 618, fetched: 100 }, 31, false), null)
-assert.equal(exactCount({ type: 'movie', time: 'short' }, {}, { total: 40, fetched: 40 }, 12, false), 12)
-assert.equal(exactCount({ type: 'movie' }, {}, { total: 300, fetched: 100 }, 100, true), null)
+assert.equal(exactCount({ type: 'movie' }, {}, { total: 618, fetched: 100 }, 100), 618)
+assert.equal(exactCount({ type: 'movie', time: 'short' }, {}, { total: 618, fetched: 100 }, 31), null)
+assert.equal(exactCount({ type: 'movie', time: 'short' }, {}, { total: 40, fetched: 40 }, 12), 12)
 
 // Also fits: up to four after the current pick, wrapping.
 assert.deepEqual(alsoFits(10, 0), [1, 2, 3, 4])

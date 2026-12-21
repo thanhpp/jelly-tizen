@@ -2,9 +2,7 @@ import {getPlatform} from '../platform';
 import {resolvePlatformModule} from './platformModule';
 import {setNetworkLogSink} from '../utils/networkLogSink';
 import {redact, redactContext} from '../utils/logRedaction';
-import {setSyncLogSink} from '../utils/syncLog';
-import {acceptsReports, clientLogRequest, logsGoToMoonbase} from './clientLogUpload';
-import {moonbaseEndpoint} from './moonbaseEndpoint';
+import {clientLogRequest} from './clientLogUpload';
 
 const LOG_LEVELS = {
 	DEBUG: 'Debug',
@@ -20,7 +18,6 @@ const LOG_CATEGORIES = {
 	APP: 'Application',
 	AUTHENTICATION: 'Authentication',
 	NAVIGATION: 'Navigation',
-	SYNCPLAY: 'SyncPlay'
 };
 
 import packageJson from '../../package.json';
@@ -35,7 +32,6 @@ let logBuffer = [];
 let deviceInfoCache = null;
 let authGetter = null;
 let deviceInfoLoader = null;
-let clientLogSupported = false;
 
 const listeners = new Set();
 
@@ -110,19 +106,16 @@ const formatLogAsText = (entry) => {
 	return lines.join('\n');
 };
 
-const postDocument = async (auth, body) => {
-	const toMoonbase = logsGoToMoonbase(auth.serverType);
-	const moonbase = toMoonbase ? await moonbaseEndpoint(auth.serverUrl, auth.accessToken, auth.serverType) : null;
-	if (toMoonbase && !moonbase) throw new Error("Moonbase couldn't be reached");
-	const {url, init, send} = clientLogRequest(auth, logEndpointName, body, moonbase);
-	return (send || fetch)(url, init);
+const postDocument = (auth, body) => {
+	const {url, init} = clientLogRequest(auth, logEndpointName, body);
+	return fetch(url, init);
 };
 
 const sendLogToServer = async (entry) => {
 	if (!authGetter) return;
 
 	const auth = authGetter();
-	if (!auth?.serverUrl || !auth?.accessToken || !acceptsReports(auth.serverType, clientLogSupported)) return;
+	if (!auth?.serverUrl || !auth?.accessToken) return;
 
 	try {
 		await postDocument(auth, formatLogAsText(entry));
@@ -196,7 +189,6 @@ const uploadReport = async () => {
 
 	const auth = authGetter();
 	if (!auth?.serverUrl || !auth?.accessToken) throw new Error('No server to send the report to');
-	if (!acceptsReports(auth.serverType, clientLogSupported)) throw new Error('The server has nowhere to take the report');
 
 	await loadDeviceInfo();
 	const response = await postDocument(auth, exportText());
@@ -215,8 +207,7 @@ const uploadReport = async () => {
 // in, or the server has nowhere to take one.
 const documentRequest = (name) => {
 	const auth = authGetter ? authGetter() : null;
-	// The probe page can't look Moonbase up, so on Plex and Silo it keeps its report.
-	if (!auth?.serverUrl || !auth?.accessToken || logsGoToMoonbase(auth.serverType) || !acceptsReports(auth.serverType, clientLogSupported)) return null;
+	if (!auth?.serverUrl || !auth?.accessToken) return null;
 	const {url, init} = clientLogRequest(auth, name);
 	return {url, method: init.method, headers: init.headers};
 };
@@ -235,10 +226,6 @@ export const serverLogger = {
 		isEnabled = enabled;
 	},
 
-	setClientLogSupported: (supported) => {
-		clientLogSupported = supported;
-	},
-
 	// Recording is the switch for keeping a local trace. Attaching the sink is what makes
 	// the fetch wrappers start reporting, and detaching it is what makes them free again.
 	setRecording: (recording) => {
@@ -246,9 +233,6 @@ export const serverLogger = {
 		isRecording = recording;
 		setNetworkLogSink(recording
 			? (message, level) => log(level === 'error' ? LOG_LEVELS.ERROR : LOG_LEVELS.DEBUG, LOG_CATEGORIES.NETWORK, message)
-			: null);
-		setSyncLogSink(recording
-			? (message) => log(LOG_LEVELS.DEBUG, LOG_CATEGORIES.SYNCPLAY, message)
 			: null);
 	},
 

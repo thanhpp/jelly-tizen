@@ -5,7 +5,6 @@ import { fontFor, uiFont } from '../../../ui/text.js'
 import { overviewBox, taglineBlock, textWidth, wrapLines } from '../../../ui/components/details/measure.js'
 import { formatDuration, getImageUrl } from '../../../utils/helpers.js'
 import { personDateLines } from '../../../utils/personCredits.js'
-import { offersFavorite } from '../personFavorite.js'
 import { isSeerrOnlyItem } from '../../../utils/seerrTarget.js'
 import { contrastRatio } from '../../../theme/themeSpec.js'
 import { hidesMediaDescription } from '../detailsMedia.js'
@@ -237,7 +236,7 @@ const personHead = (comp, d) => {
   }
   const fav = Boolean(it.UserData && it.UserData.IsFavorite)
   // A person only Seerr knows isn't in the library to favorite
-  if (offersFavorite(true, d.server) && !isSeerrOnlyItem(it)) actionPill('favorite', 'icons/d/favorite.webp', fav ? $L('Favorited') : $L('Favorite'))
+  if (!isSeerrOnlyItem(it)) actionPill('favorite', 'icons/d/favorite.webp', fav ? $L('Favorited') : $L('Favorite'))
   actionPill('personDisplay', 'icons/d/tune.webp', $L('Display'))
   y += 55
   const headerBottom = Math.max(PAD_TOP + 232, y)

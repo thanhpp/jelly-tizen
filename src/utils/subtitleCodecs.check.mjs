@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict'
 import { isBurnInSubtitleCodec, isPgsSubtitleCodec, isTextSubtitleCodec } from './subtitleCodecs.js'
 
-// DVD and DVB bitmaps have no renderer here, under each server's name for them: Jellyfin and Emby's dvdsub,
-// Silo's ffprobe names (dvd_subtitle, dvb_subtitle).
+// DVD and DVB bitmaps have no renderer here, under each name for them: dvdsub and ffprobe's
+// dvd_subtitle, dvb_subtitle.
 for (const codec of ['dvdsub', 'dvd_subtitle', 'DVD_SUBTITLE', 'dvbsub', 'dvb_subtitle']) {
 	assert.equal(isBurnInSubtitleCodec(codec), true, codec)
 }

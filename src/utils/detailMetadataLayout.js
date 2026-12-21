@@ -1,7 +1,7 @@
 export const DETAIL_METADATA_ORDER_KEY = 'detailMetadataOrderTv';
 export const DETAIL_METADATA_HIDDEN_KEY = 'hiddenDetailMetadataTv';
 
-// The ids match what Moonfin Core and Moonbase store for the same elements.
+// The ids match what Moonfin Core and the plugin store for the same elements.
 export const DETAIL_METADATA = [
 	{id: 'year', label: 'Release Year'},
 	{id: 'parentalRating', label: 'Parental Rating'},

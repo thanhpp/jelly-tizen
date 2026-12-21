@@ -7,8 +7,6 @@ import { spacingFor, textWidth, themeDy, wrapLines } from '../../ui/components/a
 import * as settings from '../../state/settings.js'
 import { getStore } from '../../state/store.js'
 import { reactive } from '../../state/reactive.js'
-import { getActiveServer } from '../../services/multiServerManager.js'
-import { moonfinPing } from '../../services/seerrApi.js'
 import { builtInFocusColor, getAvailableThemeList, isBuiltInThemeId } from '../../theme/themeRegistry.js'
 import { NAVBAR_STYLE_KEYS, answeredNavbarStyles, markComplete, remainingSteps, visibleSteps } from '../../utils/setupWizardGate.js'
 import { STEP_INFO, LANGUAGE_PATH, tourDescription } from '../../ui/components/account/setupSteps.js'
@@ -20,8 +18,6 @@ import { wizardPick } from '../../ui/components/previews/scenePick.js'
 import { withRowTypesPatch } from '../../utils/homeRowTypes.js'
 
 // Answers are held and written as one batch at the end, except the theme, which restyles at once.
-// shortcut: there's no Moonbase install dialog, so its row shows but OK on it does nothing. Add the
-// dialog to make the row work.
 const label = (options, value, fallback) => {
   const hit = options.find((o) => o.value === value)
   return hit ? hit.label : fallback
@@ -61,7 +57,6 @@ export default function SetupWizard() {
     previewed: '',
     focusId: '',
     expanded: false,
-    offerMoonbase: false,
     picker: null,
     pickIndex: 0,
     pickScroll: 0,
@@ -205,10 +200,6 @@ export default function SetupWizard() {
     }
     out.path = y + 12
     y = out.path + crumbs(LANGUAGE_PATH.crumbs(), LANGUAGE_PATH.settingName(), 0, 0, 600).lines * 33
-    if (s.offerMoonbase) {
-      out.moonbase = { y: y + 18 }
-      y += 18 + 114
-    }
     out.end = y
     return out
   })
@@ -228,7 +219,6 @@ export default function SetupWizard() {
   }
   const settingRows = () => column().settings
   const section = () => column().section || { y: 0, h: 0, summary: '', badgeX: 0 }
-  const moonbase = () => column().moonbase || { y: 0 }
   const languagePath = createMemo(() => {
     fontsIn()
     return crumbs(LANGUAGE_PATH.crumbs(), LANGUAGE_PATH.settingName(), column().path || 0, 96, 600)
@@ -307,8 +297,7 @@ export default function SetupWizard() {
   const completeAndLeave = async () => {
     if (leaving) return
     leaving = true
-    const active = await getActiveServer().catch(() => null)
-    await markComplete(active && active.id, store.serverUrl, store.userId).catch(() => null)
+    await markComplete(store.serverUrl, store.userId).catch(() => null)
     router.to('/home')
   }
   const finish = async () => {
@@ -364,7 +353,6 @@ export default function SetupWizard() {
     if (step() === 'tour') {
       ids.push('playback')
       settingRows().forEach((r) => ids.push(r.id))
-      if (s.offerMoonbase) ids.push('moonbase')
     }
     return ids
   }
@@ -379,9 +367,6 @@ export default function SetupWizard() {
     } else if (id === 'playback') {
       top = section().y
       bottom = section().y + section().h
-    } else if (id === 'moonbase') {
-      top = moonbase().y
-      bottom = moonbase().y + 114
     } else {
       const r = settingRows().find((x) => x.id === id)
       if (r) {
@@ -450,15 +435,6 @@ export default function SetupWizard() {
       await completeAndLeave()
       return
     }
-    // Not waited on, since only the last step needs it.
-    moonfinPing(store.serverUrl)
-      .then(
-        (ping) => !!ping && (ping.installed === false || ping.settingsSyncEnabled === false),
-        () => true,
-      )
-      .then((missing) => {
-        if (!gone) s.offerMoonbase = missing
-      })
     batch(() => {
       s.steps = remaining
       s.answeredStyles = answeredNavbarStyles()
@@ -765,43 +741,6 @@ export default function SetupWizard() {
             </view>
             <view alpha={column().section ? 1 : 0} width={720} height={trackH()}>
               <Index each={column().section ? languagePath() : []}>{pathItem}</Index>
-            </view>
-            <view alpha={column().moonbase ? 1 : 0} x={96} y={moonbase().y} width={600} height={114}>
-              <view
-                width={600}
-                height={114}
-                borderRadius={20}
-                color={t().os(isFocus('moonbase') ? 0.1 : 0.04)}
-                border={{ width: 2, color: hex(isFocus('moonbase') ? t().onSurface : t().os(0.14)) }}
-              />
-              <view x={26} y={42} width={30} height={30} src="icons/acc_dnsRounded.webp" color={t().onSurface} />
-              <text
-                fontFamily={bold()}
-                fontSize={28}
-                lineHeight={33}
-                x={72}
-                y={24.57 + themeDy(28, bold())}
-                maxWidth={430}
-                maxLines={1}
-                color={t().onSurface}
-                letterSpacing={spacingFor(bold())}
-              >
-                {$L('Add Moonbase to your server')}
-              </text>
-              <text
-                fontFamily={regular()}
-                fontSize={24}
-                lineHeight={33}
-                x={72}
-                y={61.2 + themeDy(24, regular())}
-                maxWidth={430}
-                maxLines={2}
-                color={t().os(0.65)}
-                letterSpacing={spacingFor(regular())}
-              >
-                {$L('A free server plugin that unlocks more of Moonfin')}
-              </text>
-              <view x={542} y={41} width={32} height={32} src="icons/wiz_chevron_right.webp" color={t().os(0.55)} />
             </view>
           </view>
         </view>

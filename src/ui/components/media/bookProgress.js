@@ -1,7 +1,6 @@
 // A comic or PDF page is saved a moment after the reader settles on it and again on close, and the
 // book is marked read at 98 percent. The page it opened on counts as saved, so just opening a book
 // writes nothing.
-import { getApiForItem } from '../../../services/connectionPool.js'
 import { api as activeApi } from '../../../services/jellyfinApi.js'
 import { TICKS_PER_PAGE } from '../../../utils/books.js'
 
@@ -17,7 +16,7 @@ export const pageProgress = (item) => {
     const { page, count } = latest
     if (count <= 0 || saved === null || page === saved) return
     saved = page
-    const api = getApiForItem(item) || activeApi
+    const api = activeApi
     api
       .setPlaybackPosition(item.Id, page * TICKS_PER_PAGE)
       .then(() => ((page + 1) / count >= PLAYED_SHARE ? api.setWatched(item.Id, true) : null))

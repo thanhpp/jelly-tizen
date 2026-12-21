@@ -1,5 +1,4 @@
 import $L from '../../services/i18n.js';
-import {isRoku} from '../../platform.js';
 import {SUBTITLE_FONTS} from '../../services/subtitleFonts';
 import {languageTag, normalizeLanguageCode} from '../../utils/audioLanguage';
 
@@ -288,11 +287,6 @@ export const getSleepAfterIdleOptions = () => [
 	...[15, 30, 60, 120].map((minutes) => ({ value: minutes, label: $L('{minutes} min').replace('{minutes}', minutes) }))
 ];
 
-export const getWatchPartyServiceOptions = () => [
-	{ value: 'moonbase', label: $L('Watch Party') },
-	{ value: 'syncplay', label: $L('SyncPlay') }
-];
-
 export const getNavPositionOptions = () => [
 	{ value: 'top', label: $L('Top Bar') },
 	{ value: 'left', label: $L('Left Sidebar') }
@@ -468,12 +462,6 @@ export const getRewatchSortOptions = () => [
 	{ value: 'random', label: $L('Random') }
 ];
 
-export const getServerSortOptions = () => [
-	{ value: 'name', label: $L('Server name') },
-	{ value: 'recent', label: $L('Recently Used') },
-	{ value: 'added', label: $L('Date Added') }
-];
-
 export const getContinueWatchingDefaultActionOptions = () => [
 	{ value: 'details', label: $L('Go to Details') },
 	{ value: 'play', label: $L('Play immediately') }
@@ -610,12 +598,6 @@ export const getOledModeOptions = () => [
 	{ value: 'vivid', label: $L('Vivid') }
 ];
 
-export const getAutoLoginOptions = () => [
-	{ value: 'disabled', label: $L('Disabled') },
-	{ value: 'lastUser', label: $L('Last User') },
-	{ value: 'currentUser', label: $L('Current User') }
-];
-
 export const getResumeRewindOptions = () => [
 	{ value: '0', label: $L('Disabled') },
 	{ value: '5', label: $L('5 seconds') },
@@ -660,7 +642,7 @@ export const getTrickplayModeOptions = () => [
 export const getZoomModeOptions = () => [
 	{ value: 'fit', label: $L('Fit') },
 	{ value: 'autoCrop', label: $L('Zoom to Fill') },
-	...(isRoku() ? [] : [{ value: 'stretch', label: $L('Stretch') }])
+	{ value: 'stretch', label: $L('Stretch') }
 ];
 
 export const getMediaSegmentAutoHideOptions = () => [

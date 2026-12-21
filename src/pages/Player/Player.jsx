@@ -37,7 +37,6 @@ import {
 import { keyed } from '../../ui/components/library/pageKit.js'
 import { cssShift, fontFor, uiFont } from '../../ui/text.js'
 import { api, getServerType, getServerUrl } from '../../services/jellyfinApi.js'
-import { getApiForItem } from '../../services/connectionPool.js'
 import * as playback from '../../services/playback.js'
 import * as serverSocket from '../../services/serverSocket.js'
 import serverLogger from '../../services/serverLogger.js'
@@ -53,14 +52,12 @@ import {
 import { getH264FallbackProfile } from '../../services/deviceProfile.js'
 import { setLiveTvLastChannelId } from '../../services/liveTvLastChannel.js'
 import * as engine from '../../state/videoEngine.js'
-import * as party from '../../state/watchParty.js'
-import { openPartyChat, openPartyPanel } from '../../ui/components/party/PartyLayer.jsx'
 import { stop as stopAudio } from '../../state/audioPlayer.js'
 import * as settings from '../../state/settings.js'
 import { getStore, toast } from '../../state/store.js'
 import { browseRefresh } from '../../state/browseCache.js'
 import { router } from '../../app/router.js'
-import { getPlatform, isRoku, isVega } from '../../platform.js'
+import { getPlatform } from '../../platform.js'
 import { applyResumeRewind, skipBackSeconds, skipForwardSeconds, zoomInternalFromSetting, zoomSettingFromInternal } from '../../utils/playbackTuning.js'
 import { chapterStep, chapterMarkerPositions } from '../../utils/chapterMarkers.js'
 import { formatPlaybackDuration, formatPlaybackTimeSlot } from '../../utils/playbackTimeLabels.js'
@@ -87,7 +84,6 @@ import { languageMatches, languageTag } from '../../utils/audioLanguage.js'
 import { createPopups } from './popups.js'
 import { findNextAirDate } from './nextAirDate.js'
 import { createLiveRecovery } from './liveRecovery.js'
-import { createStreamReconnect } from './streamReconnect.js'
 import { createChannelSwitch, liveTvApiFor } from './channelSwitch.js'
 import { createLiveRecording } from './liveRecording.js'
 import { growingLength } from '../../utils/growingRecording.js'
@@ -107,7 +103,6 @@ import {
 import { SLEEP_TIMER_MINUTES, createSleepTimer } from './sleepTimer.js'
 import { buildSubtitleTimeline } from './subtitleTimeline.js'
 import { createCueText } from './cueText.js'
-import { extendServerShuffleQueue } from '../../services/serverShuffle.js'
 import { getQualityPresets } from './quality.js'
 import { reactive } from '../../state/reactive.js'
 import { tx } from '../../ui/fx.js'
@@ -119,22 +114,16 @@ import { shellApp } from '../../state/shell/shellState.js'
 import { wake } from '../../state/shell/idle.js'
 import { setPlayerControls } from '../../services/remoteControl.js'
 import { errorStep } from './playbackFallback.js'
-import { createServerSeek } from './serverSeek.js'
 import { pointerMoves } from '../../app/pointer.js'
 import { AT_LIVE_SECONDS, isAtLive, liveWindowFor, nextLiveWindow } from './liveWindow.js'
 import SubtitleFetchIndicator from '../../ui/components/player/SubtitleFetchIndicator.jsx'
 import { holdSeekSeconds, holdStep } from '../../ui/components/music/heldSeek.js'
-import { createSubtitleSync } from './subtitleSync.js'
-import { siloCanSyncKey } from '../../services/siloSubtitleSync.js'
 import { episodeCode, seasonEpisodeCode } from '../../utils/episodeLabel.js'
 
-// A title from another server plays, and is marked, through that server.
-const apiOf = (item) => getApiForItem(item) || api
+const apiOf = () => api
 
 const TICKS = 10000000
 const SLIDESHOW_ERROR_DELAY = 2500
-// A Silo stream moves to a new token while it plays, and is reopened on it.
-const SILO_RENEWAL_CHECK_MS = 15000
 // A paused player closes instead of resuming once it's been in the background this long.
 const PAUSED_BACKGROUND_EXIT_MS = 15000
 // AVPlay logs every read of a live range, which only grows a segment at a time.
@@ -147,12 +136,11 @@ const ASS_FETCH_INDICATOR_LIMIT = 180000
 // A subtitle the server answers right away doesn't flash the indicator.
 const FETCH_SHOW_DELAY_MS = 500
 // The modals the remote's Subtitles button owns.
-const SUBTITLE_KINDS = ['subs', 'subSlot', 'secSubs', 'download', 'subOffset', 'secOffset', 'secAppearance', 'subSettings', 'subSync']
+const SUBTITLE_KINDS = ['subs', 'subSlot', 'secSubs', 'download', 'subOffset', 'secOffset', 'secAppearance', 'subSettings']
 // Each modal over the player, with the component that draws it.
 const MODALS = {
   audio: 'track',
   subs: 'track',
-  subSync: 'track',
   subSlot: 'track',
   secSubs: 'track',
   sleep: 'track',
@@ -239,7 +227,6 @@ export default function Player(props) {
     isFavorite: false,
     zoomMode: 'fit',
     qualityOn: pick(props.forceBitrate) != null,
-    inParty: false,
     seeking: false,
     scrubPos: -1,
     stepSec: 10,
@@ -276,10 +263,6 @@ export default function Player(props) {
     secIndex: null,
     secDelay: 0,
     subDelay: 0,
-    // Silo's subtitle sync: what the profile may sync, and one follower per file and track.
-    syncStatus: null,
-    syncs: new Map(),
-    syncShown: null,
     listPos: 0,
     fetchToken: 0,
     cueGen: 0,
@@ -294,7 +277,6 @@ export default function Player(props) {
       mediaSourceId: props.mediaSourceId || undefined,
       pinVersion: props.pinVersion === true,
     },
-    // Whether the version playing was picked on Details or by the room, so Silo keeps it when the player starts it again.
     pinVersion: false,
     // Details' advanced play: a bitrate, and transcoding whatever the file.
     quality: pick(props.forceBitrate),
@@ -416,7 +398,6 @@ export default function Player(props) {
         canQueue: s.canQueue,
         isFavorite: s.isFavorite,
         canFavorite: !!s.osdHead && !s.preroll,
-        inParty: s.inParty,
         recordable: s.recordable,
         recordMark: s.recordMark,
       },
@@ -518,7 +499,7 @@ export default function Player(props) {
     prepareSecondary(itemId)
     // A new episode starting takes the browser and the cast list with it, whether it was picked there or not, and
     // a Sync to audio panel, whose track was the last item's.
-    if (s.panel === 'episodes' || s.panel === 'queue' || s.panel === 'cast' || s.panel === 'subSync') closePanel()
+    if (s.panel === 'episodes' || s.panel === 'queue' || s.panel === 'cast') closePanel()
     my.segments = null
     my.tp = null
     s.osdTp = null
@@ -554,7 +535,7 @@ export default function Player(props) {
       if (startTicks == null) {
         const saved = !s.isLive && props.resume !== false ? (item.UserData && item.UserData.PlaybackPositionTicks) || 0 : 0
         // A group position is exact, and rewinding it only gets the set seeked forward again.
-        startTicks = party.isInGroup() ? saved : applyResumeRewind(saved, st)
+        startTicks = applyResumeRewind(saved, st)
         s.position = startTicks / TICKS
         my.pos = s.position
       }
@@ -577,34 +558,8 @@ export default function Player(props) {
         stereoUpmixEnabled: st.stereoUpmixEnabled,
       }
       let info
-      try {
-        info = await playback.getPlaybackInfo(itemId, opts)
-      } catch (e) {
-        // Plex can turn down a subtitle burned into the picture, and then the video starts without subtitles once
-        // the viewer has seen why.
-        if (!e.refused || opts.subtitleStreamIndex === -1 || mine !== my.startGen || gone) throw e
-        toast(e.reason)
-        opts.subtitleStreamIndex = -1
-        picks = { ...picks, subtitleStreamIndex: -1 }
-        info = await playback.getPlaybackInfo(itemId, opts)
-      }
+      info = await playback.getPlaybackInfo(itemId, opts)
       if (mine !== my.startGen || gone) return
-      // Silo can start another version than the one asked for (a lower quality picked in the player), whose stream
-      // indexes are its own, so an audio or subtitle index from the other file gives way to the track Silo planned
-      // on this one.
-      if ((picks.audioStreamIndex != null || picks.subtitleStreamIndex != null) && picks.mediaSourceId != null &&
-          info.mediaSource && info.mediaSource.SiloDelivery && String(info.mediaSourceId) !== String(picks.mediaSourceId)) {
-        picks = {
-          ...picks,
-          mediaSourceId: info.mediaSourceId,
-          ...(picks.audioStreamIndex != null ? { audioStreamIndex: info.selectedAudioStreamIndex } : null),
-          // Subtitles off stays off.
-          ...(picks.subtitleStreamIndex >= 0 ? { subtitleStreamIndex: info.defaultSubtitleStreamIndex ?? -1 } : null),
-        }
-        opts.audioStreamIndex = picks.audioStreamIndex
-        opts.subtitleStreamIndex = picks.subtitleStreamIndex
-        opts.mediaSourceId = info.mediaSourceId
-      }
       // The remembered audio, then the language preferences, then the server's and the file's default.
       const audioStreams = info.audioStreams || []
       const fileDefault = audioStreams.find((a) => a.isDefault)
@@ -626,7 +581,7 @@ export default function Player(props) {
         picks.audioStreamIndex == null &&
         autoAudio &&
         !s.isLive &&
-        (info.playMethod !== PM.DirectPlay || transcodesAudioCodec(st, autoAudio.codec) || (!tizen && isVega())) &&
+        (info.playMethod !== PM.DirectPlay || transcodesAudioCodec(st, autoAudio.codec)) &&
         autoAudio.index !== info.selectedAudioStreamIndex
       ) {
         try {
@@ -635,79 +590,29 @@ export default function Player(props) {
           info = await playback.getPlaybackInfo(itemId, opts)
           negotiated = true
         } catch (e) {
-          if (playback.isEndedOnServer(e)) throw e
+          // The track the server picked plays.
         }
       }
-      // Silo's original file has every track, so the player puts on a pick, or a track it negotiated that Silo answered
-      // with the file for.
-      const siloOriginal = (x) => x.playMethod === PM.DirectPlay && !!(x.mediaSource && x.mediaSource.SiloDelivery)
-      const putOn = s.isLive || !siloOriginal(info) ? null : picks.audioStreamIndex != null ? startingAudio : negotiated ? autoAudio : null
-      let keepStartTrack = false
-      // A track AVPlay can't decode freezes the picture once put on, so one the set can't play itself is asked of Silo as
-      // not native, as the audio menu does. Should that fail, or Silo still answer with the original file, the file plays
-      // on the track it starts on.
-      const undecodable = tizen && putOn && !(await playback.canPlayAudioStreamNatively(asServerAudioStream(putOn)))
-      if (mine !== my.startGen || gone) return
-      if (undecodable) {
-        // Kept in opts, so a later ask in this start (a burn-in subtitle, the prepare fallback) says so too.
-        const notNative = { ...opts, audioStreamIndex: putOn.index, mediaSourceId: opts.mediaSourceId || info.mediaSourceId, audioNotNative: true }
-        try {
-          const sent = await playback.getPlaybackInfo(itemId, notNative)
-          info = sent
-          // Kept only when Silo moved off the original file, since on it the flag turns a later ask into a recovery.
-          if (siloOriginal(sent)) keepStartTrack = true
-          else opts = notNative
-        } catch (e) {
-          if (playback.isEndedOnServer(e)) throw e
-          keepStartTrack = true
-        }
-        if (mine !== my.startGen || gone) return
-      }
-      // The track the file starts on, which stays when the TV can't decode the one it was asked for and Silo couldn't send it.
-      // Read from the answer, since Silo can have moved to another original file, whose indexes are its own.
-      const answered = info.audioStreams || audioStreams
-      const startsOn = answered.find((a) => a.isDefault) || answered[0]
       // The subtitle is settled before the url plays, since a burn-in one needs the stream again.
-      let choice = await resolveInitialSubtitle(info, item, picks.subtitleStreamIndex, st, keepStartTrack && startsOn ? startsOn : startingAudio)
+      let choice = await resolveInitialSubtitle(info, item, picks.subtitleStreamIndex, st, startingAudio)
       if (choice && choice.isBurnIn) {
         let baked = choice.index === picks.subtitleStreamIndex
         if (!baked) {
-          try {
-            info = await playback.getPlaybackInfo(itemId, { ...opts, subtitleStreamIndex: choice.index })
-            baked = true
-          } catch (e) {
-            if (playback.isEndedOnServer(e)) throw e
-            // A burn Plex turned down would only be asked for again once the video plays, so it starts without it.
-            if (e.refused) {
-              toast(e.reason)
-              choice = null
-            }
-          }
+          info = await playback.getPlaybackInfo(itemId, { ...opts, subtitleStreamIndex: choice.index })
+          baked = true
         }
         if (baked) my.burnIn = choice.index
       }
       if (mine !== my.startGen || gone) return
       my.info = info
-      my.audioIndex = keepStartTrack && startsOn
-        ? startsOn.index
-        : picks.audioStreamIndex != null ? picks.audioStreamIndex : autoAudio ? autoAudio.index : info.selectedAudioStreamIndex
+      my.audioIndex = picks.audioStreamIndex != null ? picks.audioStreamIndex : autoAudio ? autoAudio.index : info.selectedAudioStreamIndex
       s.audioAt = my.audioIndex
-      // Silo is told the file plays its start track, not the one asked for, so later plans and the stop report name it.
-      if (keepStartTrack && startsOn && siloOriginal(info)) playback.updateCurrentSession({ audioStreamIndex: startsOn.index })
       // Direct play always sets the picked track, since the TV can start on another one whatever the file flags.
-      // A negotiated track is in the stream, unless Silo answered with the original file.
-      my.startAudio = keepStartTrack
-        ? null
-        : picks.audioStreamIndex != null
-          ? picks.audioStreamIndex
-          : autoAudio && (negotiated ? siloOriginal(info) : info.playMethod === PM.DirectPlay || autoAudio.index !== (fileDefault && fileDefault.index))
-            ? autoAudio.index
-            : null
-      // Silo planned the original file for a track other than the one it starts on, trusting the player to put it on,
-      // so a TV that can't has the server send it. A track Silo wasn't asked for (a preference the player chose itself)
-      // couldn't come from the server either, so it keeps the TV's own handling.
-      my.startMustApply = !s.isLive && my.startAudio != null && siloOriginal(info) && my.startAudio === info.selectedAudioStreamIndex &&
-        !(startsOn && startsOn.index === my.startAudio)
+      my.startAudio = picks.audioStreamIndex != null
+        ? picks.audioStreamIndex
+        : autoAudio && !negotiated && (info.playMethod === PM.DirectPlay || autoAudio.index !== (fileDefault && fileDefault.index))
+          ? autoAudio.index
+          : null
       my.subIndex = -1
       my.quickSubIndex = -1
       s.subOn = false
@@ -736,23 +641,6 @@ export default function Player(props) {
               textFont: fontFor(item.Overview, 'medium'),
             }
           : null
-      party.attach({
-        itemId,
-        // The first item of this player is a fresh play, which a Jellyfin group takes up for everyone.
-        fresh: mine === 1,
-        play: () => engine.play(),
-        pause: () => engine.pause(),
-        seek: (sec) => engine.seek(sec),
-        currentTime: () => engine.currentTime(),
-        duration: () => engine.duration(),
-        isPaused: () => engine.isPaused(),
-        stop: () => exit(),
-        open: async (id, ticks, groupPicks) => {
-          await stopSession()
-          await start(id, ticks, groupPicks || {})
-          showOsd()
-        },
-      })
       if (my.offMedia) my.offMedia()
       my.offMedia = engine.setMediaSession(
         {
@@ -808,7 +696,6 @@ export default function Player(props) {
         if (choice && choice.isBurnIn) my.burnIn = choice.index
         my.nativeSub = false
         my.startAudio = null
-        my.startMustApply = false
         my.isHdr = isHdrOutput(info.mediaSource, info.playMethod === PM.Transcode)
         s.hdr = my.isHdr
         await openInfo(info, startTicks / TICKS, {})
@@ -828,8 +715,6 @@ export default function Player(props) {
       }
     } catch (e) {
       if (mine !== my.startGen || gone) return
-      // Silo's admin ended this title's session: the player closes with its own message, not an error.
-      if (playback.isEndedOnServer(e)) return
       console.error('[player] start failed', e)
       serverLogger.error(serverLogger.LOG_CATEGORIES.PLAYBACK, 'Playback: start failed', { itemId, error: String((e && e.message) || e) })
       // A pre-roll that can't even load is skipped, not shown.
@@ -847,7 +732,7 @@ export default function Player(props) {
     const streams = info.subtitleStreams || []
     const sub = my.nativeSub && choice ? streams.find((x) => x.index === choice.index) || choice : null
     return {
-      audio: my.startAudio != null && direct ? { streamIndex: my.startAudio, audioStreams: info.audioStreams || [], mustApply: my.startMustApply } : null,
+      audio: my.startAudio != null && direct ? { streamIndex: my.startAudio, audioStreams: info.audioStreams || [] } : null,
       nativeSub: sub ? { stream: sub, streams } : null,
     }
   }
@@ -916,8 +801,6 @@ export default function Player(props) {
       runTimeSeconds: (info.runTimeTicks || 0) / TICKS,
       startDelayMs: Math.max(0, Number(settings.get('videoStartDelay') || 0) * 1000),
       forceHlsJs: my.forceHlsJs,
-      // A group that hasn't started has the stream wait on its first frame.
-      hold: party.holdsStart(),
       ...(tracks || {}),
     })
     if (gone) return
@@ -939,39 +822,6 @@ export default function Player(props) {
   }
   // Every reload of the same item gets a new PlaySessionId, so a new start report.
   async function restart(info, at, tracks) {
-    // Silo can move to another version of the title, whose stream indexes are its own, so the player takes the
-    // audio and subtitle the server planned on that file instead of indexes from the last one.
-    const was = my.info && my.info.mediaSourceId
-    const audio = info.defaultAudioStreamIndex
-    const silo = !!(info.mediaSource && info.mediaSource.SiloDelivery)
-    const moved = silo && was && info.mediaSourceId && info.mediaSourceId !== was
-    let movedSub = null
-    // Subtitles off stays off, and a subtitle that was on follows the one Silo planned on the new file.
-    if (moved && (my.subIndex >= 0 || my.burnIn != null)) {
-      movedSub = info.defaultSubtitleStreamIndex >= 0 ? info.defaultSubtitleStreamIndex : -1
-      const stream = (info.subtitleStreams || []).find((x) => x.index === movedSub)
-      // Silo burns the planned subtitle into the new stream itself, and any other one is drawn here again below.
-      my.burnIn = stream && stream.isBurnIn ? movedSub : null
-      my.subIndex = movedSub
-      my.nativeSub = false
-    } else if (silo && my.burnIn == null && my.subIndex >= 0) {
-      // A reopen asks Silo for the subtitle drawn here, and a transcode can burn it in: then only the picture shows it.
-      const stream = (info.subtitleStreams || []).find((x) => x.index === my.subIndex)
-      if (stream && stream.isBurnIn) {
-        clearSubtitleDrawing()
-        my.burnIn = my.subIndex
-      }
-    }
-    if (moved) {
-      my.quickSubIndex = -1
-      if (info.audioStreams) s.audioCount = info.audioStreams.length
-      if (info.subtitleStreams) s.subCount = info.subtitleStreams.length
-    }
-    if (moved && audio != null) {
-      my.audioIndex = audio
-      playback.updateCurrentSession({ audioStreamIndex: audio })
-      if (tracks && tracks.audio) tracks = { ...tracks, audio: { ...tracks.audio, streamIndex: audio, audioStreams: info.audioStreams || [] } }
-    }
     my.info = { ...my.info, ...info }
     s.audioAt = my.audioIndex
     my.isHdr = isHdrOutput(info.mediaSource, info.playMethod === playback.PlayMethod.Transcode)
@@ -979,17 +829,11 @@ export default function Player(props) {
     s.buffering = true
     await openInfo(info, at, tracks || keptTracks(info))
     if (gone) return
-    // The new file's subtitle loads alongside, so the start report doesn't wait for it. A subtitle picked while
-    // the new stream opened wins over the planned one.
-    if (movedSub != null && my.subIndex === movedSub) selectSubtitle(movedSub, true).catch((e) => console.error('[player] subtitle after version change', e))
     reportStartAt(Math.floor(at * TICKS))
   }
-  // The subtitle a reopen asks for: a burned-in one, and on Silo also one drawn here, since Silo's new stream can
-  // leave out a subtitle it wasn't asked for.
+  // The subtitle a reopen asks for: a burned-in one.
   function keptSubtitle() {
-    if (my.burnIn != null) return my.burnIn
-    const silo = !!(my.info && my.info.mediaSource && my.info.mediaSource.SiloDelivery)
-    return silo && my.subIndex >= 0 ? my.subIndex : undefined
+    return my.burnIn != null ? my.burnIn : undefined
   }
   // The same item opened again where it is, as it was, and held there when `paused`. Resolves false when it
   // couldn't, and null when something else took over meanwhile.
@@ -1012,24 +856,8 @@ export default function Player(props) {
       await restart(info, at, paused ? { ...keptTracks(info), hold: true } : undefined)
       return true
     } catch (e) {
-      if (playback.isEndedOnServer(e)) return null
       return false
     }
-  }
-  // Silo replans the session at a title position and the stream opens there. Rejects when it couldn't.
-  // A paused stream stays paused in its new place.
-  async function reopenSiloAt(sec) {
-    const mine = my.startGen
-    const wasPaused = engine.isPaused()
-    const info = await playback.reanchorAt(Math.floor(sec * TICKS))
-    // The player moved to another item while Silo answered, and this stream isn't that item's.
-    if (mine !== my.startGen || gone) return
-    if (!info || !info.url) throw new Error('Silo gave no stream to reopen')
-    my.pos = sec
-    await restart(info, sec, wasPaused ? { ...keptTracks(info), hold: true } : undefined)
-  }
-  function canReconnect() {
-    return !s.isLive && engine.hasMoved() && ((my.item && my.item._serverType) || getServerType()) === 'silo'
   }
   // Segments, chapters, trickplay and what plays next arrive while the item plays.
   function loadExtras(item, info) {
@@ -1049,11 +877,8 @@ export default function Player(props) {
       else playback.fetchItemChapters(id, item).then(got, () => {})
     }
     // playback.getTrickplayInfo asks /Videos/{id}/Trickplay, which 10.11 answers with a 404, so the
-    // item's own Trickplay field is read instead, at the widest width up to 320. Plex and Silo answer
-    // through their own getTrickplayManifest.
-    const type = item._serverType || getServerType()
-    if (!s.isLive && (type === 'plex' || type === 'silo')) loadTrickplay(item, info.mediaSourceId)
-    const byWidth = !s.isLive && type !== 'plex' && type !== 'silo' && item.Trickplay && item.Trickplay[info.mediaSourceId]
+    // item's own Trickplay field is read instead, at the widest width up to 320.
+    const byWidth = !s.isLive && item.Trickplay && item.Trickplay[info.mediaSourceId]
     if (byWidth) {
       const widths = Object.keys(byWidth).map(Number).sort((a, b) => a - b)
       const width = widths.filter((w) => w <= 320).pop() || widths[0]
@@ -1074,30 +899,6 @@ export default function Player(props) {
       s.hasNext = !!next
       s.nextId = next ? next.Id : ''
     })
-  }
-  function loadTrickplay(item, sourceId) {
-    const id = item.Id
-    apiOf(item)
-      .getTrickplayManifest(id, sourceId)
-      .then((manifest) => {
-        if (s.itemId !== id || !manifest) return
-        const widths = Object.keys(manifest).map(Number).sort((a, b) => a - b)
-        if (!widths.length) return
-        const width = widths.filter((w) => w <= 320).pop() || widths[0]
-        my.tp = { info: manifest[width], width, itemId: id, sourceId }
-        s.osdTp = my.tp
-      })
-      .catch(() => {})
-  }
-  // Silo's sheet addresses carry their own credential and stop working at a set time, so the manifest is read
-  // again a little before that.
-  function refreshTrickplay() {
-    const at = my.tp && my.tp.info && Date.parse(my.tp.info.SiloExpiresAt)
-    if (!at || at - 120000 >= Date.now() || my.tpRefreshing) return
-    my.tpRefreshing = true
-    const item = my.item
-    loadTrickplay(item, my.tp.sourceId)
-    later(() => (my.tpRefreshing = false), 5000)
   }
   // The queue Details handed over, or else the episode either side of this one.
   async function findAdjacent(item, step) {
@@ -1156,7 +957,7 @@ export default function Player(props) {
       s: settings.all(),
     })
     // Skipping inside a group skips the segment for everyone.
-    if (r.skipTo != null && !party.notifyLocal('seek', r.skipTo / TICKS)) engine.seek(r.skipTo / TICKS)
+    if (r.skipTo != null) engine.seek(r.skipTo / TICKS)
     if (r.playNext) {
       autoAdvance(true)
       return
@@ -1301,7 +1102,7 @@ export default function Player(props) {
     if (p.cinema) return skipTrailer()
     my.consecutive = 0
     // Skipping inside a group skips the segment for everyone.
-    if (!party.notifyLocal('seek', p.end / TICKS)) engine.seek(p.end / TICKS)
+    engine.seek(p.end / TICKS)
     dropScrub()
     my.popups.dismissPrompt()
     setPrompt(null)
@@ -1339,7 +1140,6 @@ export default function Player(props) {
   // Controls that were away come up on the seek bar, apart from Live TV's, and the skip prompt keeps the
   // remote when they come up around it.
   function showOsd() {
-    refreshTrickplay()
     const osd = refs.controls
     if (!s.osd && !s.isLive && osd) osd.setRow('progress')
     s.osd = true
@@ -1401,7 +1201,7 @@ export default function Player(props) {
       noteSeek()
       noteRewind(my.seekFrom, at)
       aimSeek(at)
-      if (!party.notifyLocal('seek', at)) await engine.seek(at)
+      await engine.seek(at)
       my.popups.seeked()
       bumpOsd()
     }, 600)
@@ -1409,11 +1209,11 @@ export default function Player(props) {
   function seekBy(delta) {
     seekTo((s.seekTarget >= 0 ? s.seekTarget : seekBase()) + delta)
   }
-  // The player reports its new spot a moment after a seek lands, and a Silo reopen takes longer, so a quick
+  // The player reports its new spot a moment after a seek lands, so a quick
   // follow-up seek starts from where the last one was headed.
   function aimSeek(at) {
     my.reloadTo = null
-    my.lastSeek = { to: at, until: Date.now() + (engine.seeksThroughServer() ? 6000 : 2000) }
+    my.lastSeek = { to: at, until: Date.now() + 2000 }
   }
   function seekBase() {
     const last = my.lastSeek
@@ -1459,7 +1259,7 @@ export default function Player(props) {
   }
   // With a preview to look at, a scrub pauses playback so the preview holds still, and only play commits it.
   function beginScrub() {
-    if (my.held || !my.tp || settings.get('trickPlayPauseWhileScrubbing') === false || settings.get('trickPlayMode') === 'disabled' || party.isInGroup()) return
+    if (my.held || !my.tp || settings.get('trickPlayPauseWhileScrubbing') === false || settings.get('trickPlayMode') === 'disabled') return
     const wasPlaying = !engine.isPaused()
     my.held = { wasPlaying }
     if (wasPlaying) engine.pause()
@@ -1496,7 +1296,7 @@ export default function Player(props) {
     s.position = at
     my.pos = at
     aimSeek(at)
-    if (!party.notifyLocal('seek', at)) engine.seek(at)
+    engine.seek(at)
   }
   // Play during a held scrub commits it, landing on the scrubbed spot and playing on from there.
   function resumeHeldScrub() {
@@ -1572,10 +1372,6 @@ export default function Player(props) {
       return
     }
     my.consecutive = 0
-    if (party.notifyLocal(engine.isPaused() ? 'play' : 'pause')) {
-      showOsd()
-      return
-    }
     if (engine.isPaused()) unpause()
     else engine.pause()
     s.paused = engine.isPaused()
@@ -1932,15 +1728,6 @@ export default function Player(props) {
       }
     } catch (e) {
       s.buffering = false
-      // Plex can turn down a subtitle burned into the picture. The stream it was asked to replace still plays, so
-      // the subtitle before it comes back.
-      if (e.refused && !quiet) {
-        toast(e.reason)
-        my.burnIn = burned
-        saveSubtitlePref(my.item, previous, streams)
-        return selectSubtitle(previous, true)
-      }
-      if (playback.isEndedOnServer(e)) return false
       serverLogger.error(serverLogger.LOG_CATEGORIES.PLAYBACK, 'Subtitle: switching failed', { stream: describeSubtitleStream(stream), error: String((e && e.message) || e) })
       if (!quiet) toast($L('Could not switch subtitles'))
       return false
@@ -2056,7 +1843,6 @@ export default function Player(props) {
     } else if (kind === 'subs') {
       // Right from a track jumps to Appearance and Left to Offset.
       track.open({ title: $L('Subtitle Track'), rows: subtitleRows() })
-      refreshSyncStatus()
     } else if (kind === 'subSlot') {
       track.open({
         title: $L('Subtitles'),
@@ -2091,8 +1877,6 @@ export default function Player(props) {
       })
       // The time left only ticks while this list is open, so the player isn't redrawn every second.
       if (armed != null) my.sleepTick = every(() => sleepFooter(), 1000)
-    } else if (kind === 'subSync') {
-      openSyncPanel()
     } else if (kind === 'secAppearance') {
       fillSecondarySettings()
       refs.secSettings.open()
@@ -2136,106 +1920,10 @@ export default function Player(props) {
     return [{ id: -1, label: $L('None'), selected: my.subIndex === -1, ...jump }].concat(
       streams.map((st, i) => ({ ...subtitleRow(st, i), selected: st.index === my.subIndex, ...jump })),
       [{ divider: true }, { id: 'offset', label: $L('Offset'), detail: offsetLabel(my.subDelay) }],
-      syncTarget() ? [{ id: 'sync', label: $L('Sync to audio') }] : [],
       [{ id: 'appearance', label: $L('Appearance') }],
       s.itemId ? [{ id: 'download', label: $L('Download subtitles...'), detail: $L('Search using OpenSubtitles') }] : [],
       cancelRowList()
     )
-  }
-  // Silo syncs a downloaded or sidecar track to the audio when the profile may. The file's own tracks have no key.
-  function syncTarget() {
-    const ms = my.info && my.info.mediaSource
-    const st = ((my.info && my.info.subtitleStreams) || []).find((x) => x.index === my.subIndex)
-    if (!ms || ms.Id == null || !st || !siloCanSyncKey(my.syncStatus, st.syncKey)) return null
-    return { fileId: String(ms.Id), key: st.syncKey }
-  }
-  // The picker opens with the status known before, and gains or loses its Sync row once Silo answers.
-  function refreshSyncStatus() {
-    const st = ((my.info && my.info.subtitleStreams) || []).find((x) => x.index === my.subIndex)
-    const server = apiOf(my.item)
-    if (!st || !st.syncKey || typeof server.siloSubtitleSyncStatus !== 'function') return
-    // A status Silo couldn't give (busy, or sync off) hides the row rather than keeping an earlier yes.
-    const apply = (status) => {
-      const before = !!syncTarget()
-      my.syncStatus = status
-      if (!gone && s.panel === 'subs' && refs.track && !!syncTarget() !== before) refs.track.refresh({ rows: subtitleRows() })
-    }
-    server.siloSubtitleSyncStatus().then(apply, () => apply(null))
-  }
-  // One follower per server, file and track, kept while it follows a sync so the sync goes on after its panel
-  // closes. Any other is made again on opening, which reads the track's timing and job afresh.
-  function syncFor(target) {
-    const id = `${(my.item && my.item._serverUrl) || ''}|${target.fileId}|${target.key}`
-    const kept = my.syncs.get(id)
-    if (kept && kept.inProgress()) return kept
-    if (kept) kept.dispose()
-    const itemId = my.item && my.item.Id
-    const shown = () => s.panel === 'subSync' && my.syncShown === sync
-    const sync = createSubtitleSync({
-      api: apiOf(my.item),
-      fileId: target.fileId,
-      syncKey: target.key,
-      keepGoing: () => !gone && !!my.item && my.item.Id === itemId,
-      onApplied: () => reloadSyncedTrack(target),
-      onChange: () => {
-        if (shown() && refs.track) refs.track.refresh(syncView(sync))
-      },
-      // A sync or reset that ends with its panel closed says how it went.
-      onDone: () => {
-        if (gone || shown() || !(sync.outcome || sync.error)) return
-        const lines = sync.lines()
-        toast(lines[lines.length - 1].text)
-      },
-    })
-    my.syncs.set(id, sync)
-    sync.load()
-    return sync
-  }
-  function syncView(sync) {
-    return {
-      details: sync.lines(),
-      rows: [
-        { id: 'syncRun', label: $L('Sync'), disabled: !sync.canSync() },
-        { id: 'syncReset', label: $L('Reset timing'), disabled: !sync.canReset() },
-        { divider: true },
-        { id: 'cancel', label: $L('Close'), dimmed: true },
-      ],
-    }
-  }
-  function openSyncPanel() {
-    const target = syncTarget()
-    if (!target) return closePanel()
-    const sync = syncFor(target)
-    my.syncShown = sync
-    refs.track.open({ title: $L('Sync to audio'), ...syncView(sync) })
-  }
-  // Silo serves the track with new cue times now. A burned-in one needs the stream again; a drawn one is fetched
-  // again. A track not on screen loads the new times whenever it's next picked.
-  async function reloadSyncedTrack(target) {
-    const ms = my.info && my.info.mediaSource
-    if (gone || !ms || String(ms.Id) !== target.fileId) return
-    const st = (my.info.subtitleStreams || []).find((x) => x.syncKey === target.key)
-    if (!st || st.index !== my.subIndex) return
-    try {
-      // A new plan where it is, as a track change to the same track wouldn't make Silo burn it in again. A paused
-      // video stays paused, and a track Silo now serves as a file is drawn here instead.
-      if (my.burnIn === st.index) {
-        const paused = engine.isPaused()
-        // reloadHere answers null when something else took over meanwhile.
-        const ok = await reloadHere(paused)
-        if (ok === false && !gone) toast($L('Could not switch subtitles'))
-        if (!ok || gone) return
-        const now = (my.info.subtitleStreams || []).find((x) => x.index === st.index)
-        if (my.burnIn === st.index && now && !now.isBurnIn) {
-          my.burnIn = null
-          if (my.subIndex === st.index) await selectSubtitle(st.index, true)
-        }
-        return
-      }
-      await selectSubtitle(st.index, true)
-    } catch (e) {
-      if (!playback.isEndedOnServer(e) && !gone) toast($L('Could not switch subtitles'))
-    }
   }
   function subtitleRow(st, i) {
     return {
@@ -2255,20 +1943,8 @@ export default function Player(props) {
   function onTrackRow(id) {
     const kind = s.panel
     if (id === 'cancel') return closePanel()
-    if (kind === 'subs' && (id === 'offset' || id === 'sync' || id === 'appearance' || id === 'download')) my.lostFocus = true
+    if (kind === 'subs' && (id === 'offset' || id === 'appearance' || id === 'download')) my.lostFocus = true
     if (kind === 'subs' && id === 'offset') return openPanel('subOffset')
-    // The row can outlive what it was for (the track changed, or Silo stopped allowing it), and then the picker
-    // only loses it.
-    if (kind === 'subs' && id === 'sync') {
-      if (syncTarget()) return openPanel('subSync')
-      my.lostFocus = false
-      return refs.track.refresh({ rows: subtitleRows() })
-    }
-    if (kind === 'subSync') {
-      if (my.syncShown && id === 'syncRun') my.syncShown.sync()
-      else if (my.syncShown && id === 'syncReset') my.syncShown.reset()
-      return null
-    }
     if (kind === 'subs' && id === 'appearance') return openPanel('subSettings')
     if (kind === 'subs' && id === 'download') return openPanel('download')
     if (kind === 'subSlot') return openPanel(id === 'secondary' ? 'secSubs' : 'subs')
@@ -2308,7 +1984,6 @@ export default function Player(props) {
     })
     if (!appeared) return remoteSubtitleNotAppearedMessage()
     if (my.item !== item || gone) return null
-    if (my.info.mediaSource && my.info.mediaSource.SiloStreamUrl) return reopenSiloWithSubtitle(appeared.Index)
     const info = await apiOf(item).getPlaybackInfo(item.Id, {
       StartTimeTicks: Math.floor(my.pos * TICKS),
       MediaSourceId: sourceId,
@@ -2326,35 +2001,6 @@ export default function Player(props) {
     s.subCount = my.info.subtitleStreams.length
     closePanel()
     selectSubtitle(appeared.Index)
-    return null
-  }
-  // Silo's session learns of a downloaded subtitle by replanning with it, and the replanned stream opens where it is.
-  async function reopenSiloWithSubtitle(index) {
-    const mine = my.startGen
-    const at = my.pos
-    let added = null
-    let closed = false
-    try {
-      const info = await playback.changeSubtitleStream(index, Math.floor(at * TICKS))
-      if (mine !== my.startGen || gone || my.stopped) return null
-      if (!info || !info.url) throw new Error('Silo gave no stream to reopen')
-      added = (info.subtitleStreams || []).find((x) => x.index === index)
-      my.burnIn = added && added.isBurnIn ? index : null
-      closePanel()
-      closed = true
-      await restart(info, at, engine.isPaused() ? { ...keptTracks(info), hold: true } : undefined)
-    } catch (e) {
-      if (playback.isEndedOnServer(e) || mine !== my.startGen || gone) return null
-      // The search shows what this returns, unless it's already closed.
-      if (!closed) return $L('Could not switch subtitles')
-      s.buffering = false
-      toast($L('Could not switch subtitles'))
-      return null
-    }
-    if (mine !== my.startGen || gone) return null
-    s.subCount = my.info.subtitleStreams.length
-    if (added) selectSubtitle(index)
-    else toast($L('Could not switch subtitles'))
     return null
   }
   function onSubtitleSearchClose() {
@@ -2491,7 +2137,6 @@ export default function Player(props) {
       if (index !== my.audioIndex) return
       notNative = !playable
       try {
-        // A track Silo is still being asked for moves its plan, so it's told about this one too.
         if (playable && !my.audioAsk && engine.switchAudio(index, streams)) {
           playback.updateCurrentSession({ audioStreamIndex: index })
           return
@@ -2540,7 +2185,7 @@ export default function Player(props) {
     } catch (e) {
       // A refused ask leaves the old stream playing, so the loader it put up doesn't stay over it.
       if (!stale()) s.buffering = false
-      if (!playback.isEndedOnServer(e) && !stale()) toast(e.refused ? e.reason : $L('Could not switch audio track'))
+      if (!stale()) toast($L('Could not switch audio track'))
     }
   }
 
@@ -2587,17 +2232,7 @@ export default function Player(props) {
     else if (action === 'zoom') toggleZoom()
     else if (action === 'jumpToLive') jumpToLive()
     else if (action === 'favorite') toggleFavorite()
-    // The party's chat bar and people panel are the layer's, and the controls hide under them as under any modal.
-    else if (action === 'partyChat' || action === 'party') {
-      if (action === 'party' ? openPartyPanel(closePanel) : openPartyChat(closePanel)) s.panel = action
-    }
     else if (MODALS[action]) openPanel(action)
-  }
-  // A Moonbase party that's playing adds Chat and the party's people to the controls.
-  function syncParty() {
-    const p = party.state().party || {}
-    const onNow = p.backend === 'moonbase' && !!p.room && p.room.phase === 'playing'
-    if (onNow !== s.inParty) s.inParty = onNow
   }
   // A slideshow's own video steps to the item before or after it, which stops this one and hands over.
   async function stepSlideshow(dir) {
@@ -2644,7 +2279,7 @@ export default function Player(props) {
   }
   // Fit, Zoom to Fill and Stretch in turn, kept as the Zoom setting. Roku has no Stretch.
   function toggleZoom() {
-    const next = s.zoomMode === 'fit' ? 'fill' : s.zoomMode === 'fill' && !isRoku() ? 'stretch' : 'fit'
+    const next = s.zoomMode === 'fit' ? 'fill' : s.zoomMode === 'fill' ? 'stretch' : 'fit'
     s.zoomMode = next
     settings.set('playerZoomMode', zoomSettingFromInternal(next))
     engine.setZoom(next, my.aspect)
@@ -2821,7 +2456,6 @@ export default function Player(props) {
   async function stopSession(finished) {
     if (my.stopped) return
     my.stopped = true
-    my.reconnect.end()
     playback.stopProgressReporting()
     // The last position heard, since the element reads 0 before a resume lands and after it's let go.
     const ticks = Math.floor(my.pos * TICKS)
@@ -2846,21 +2480,6 @@ export default function Player(props) {
     await start(item.Id, 0, featureStart(item.Id))
     if (s.osd) showOsd()
     else focusDefault()
-    // A server's shuffle (Silo's) hands out one item ahead: the one starting now was it, so the server picks the next.
-    if (step > 0 && props.serverShuffle) {
-      const list = await extendServerShuffleQueue(my.list, item.Id, props.serverShuffle).catch((err) => {
-        console.warn('[Player] Moving the server shuffle on failed:', err)
-        return null
-      })
-      if (!list || s.itemId !== item.Id) return
-      my.list = list
-      my.listPos = list.indexOf(item.Id)
-      const next = await findAdjacent(my.item, 1)
-      if (s.itemId !== item.Id) return
-      my.next = next
-      s.hasNext = !!next
-      s.nextId = next ? next.Id : ''
-    }
   }
   // Play Next pressed by hand answers the Still Watching question, so the count starts over.
   function playNextNow() {
@@ -2926,7 +2545,7 @@ export default function Player(props) {
     await stopSession()
     router.back()
   }
-  // playbackFallback.js picks the step for a playback error: a Silo stream reconnects, a channel recovers, a
+  // playbackFallback.js picks the step for a playback error: a channel recovers, a
   // broken trailer is skipped, and anything else tries the server's transcode, then hls.js with H.264, before
   // it says so.
   async function onError(e) {
@@ -2953,8 +2572,6 @@ export default function Player(props) {
       startTimedOut: engine.startTimedOut(),
       isLive: s.isLive,
       liveEngaged: s.isLive && my.recovery.engaged(),
-      canReconnect: canReconnect(),
-      reconnecting: my.reconnect.reconnecting,
       code: err.code,
       type: err.type,
       stalled: err.kind === 'stall',
@@ -2969,7 +2586,6 @@ export default function Player(props) {
       reopened: my.reopened,
     })
     if (step.step === 'ignore') return
-    if (step.step === 'reconnect') return my.reconnect.lost(err.message || `error ${err.code || 'timeout'}`)
     if (step.step === 'recover') return my.recovery.recover('source-error')
     if (step.step === 'skip') {
       playAdjacent({ Id: my.list[my.listPos + 1] }, 1, false)
@@ -2999,7 +2615,6 @@ export default function Player(props) {
         if (await fallbackStream(false, true)) return
       }
     } catch (fallbackErr) {
-      if (playback.isEndedOnServer(fallbackErr)) return
       console.error('[player] fallback failed', fallbackErr)
       serverLogger.error(serverLogger.LOG_CATEGORIES.PLAYBACK, 'Playback: fallback failed', { step: step.step, error: String((fallbackErr && fallbackErr.message) || fallbackErr) })
       if (!gone) showError(step.message)
@@ -3130,27 +2745,7 @@ export default function Player(props) {
     isDirectPlay: () => playback.isDirectPlay(),
     log: (message) => serverLogger.playback(message),
   })
-  my.reconnect = createStreamReconnect({
-    reopen: () => reopenSiloAt(my.pos),
-    onReconnecting: (onNow) => {
-      s.reconnecting = onNow ? $L('Reconnecting...') : ''
-    },
-    onLost: () => showError('The connection to the server was lost.'),
-    log: (message) => serverLogger.playback(`[Reconnect] ${message}`),
-  })
-  // Seeks a Silo stream can't make itself have Silo reopen it there, the latest one winning.
-  my.serverSeek = createServerSeek(async (ticks) => {
-    try {
-      await reopenSiloAt(ticks / TICKS)
-    } catch (e) {
-      // An admin ending the session closes the player, and any other failure leaves the stream where it was.
-    }
-  })
-  engine.setServerSeek((sec) => my.serverSeek(Math.floor(sec * TICKS)))
   const posTicks = () => Math.floor(my.pos * TICKS)
-  const checkSiloToken = () => {
-    if (!s.paused && !my.stopped && playback.siloStreamTokenRenewed()) my.serverSeek(posTicks())
-  }
   // A failed reconnect says closed too, so only an open socket closing counts.
   let socketOpen = serverSocket.isConnected()
   const offs = [
@@ -3165,7 +2760,6 @@ export default function Player(props) {
       // AVPlay's time moving is what says the stream plays.
       if (engine.usesAvplay()) {
         my.recovery.update({ playing: true })
-        my.reconnect.playing()
       }
       onTime(t)
     }),
@@ -3181,7 +2775,6 @@ export default function Player(props) {
       s.buffering = false
       my.recovery.setPaused(false)
       my.recovery.update({ playing: true, buffering: false })
-      my.reconnect.playing()
       bitmapSubs.setPaused(false, my.pos)
       channelPlaying()
       engine.setMediaPlaybackState(false)
@@ -3203,7 +2796,6 @@ export default function Player(props) {
         reportStartAt(posTicks())
       } else if (wasPaused && my.startReported) {
         playback.reportProgress(posTicks(), { isPaused: false, eventName: 'unpause' })
-        checkSiloToken()
       }
     }),
     engine.on('paused', () => {
@@ -3211,7 +2803,6 @@ export default function Player(props) {
       // A pause with a description to show puts the controls away so it comes up at once.
       if (s.pauseInfo && !my.held && s.osd && s.panel === 'none') hideOsd()
       my.recovery.setPaused(true)
-      my.reconnect.interrupted()
       bitmapSubs.setPaused(true, my.pos)
       engine.setMediaPlaybackState(true)
       if (my.startReported && !my.stopped) playback.reportProgress(posTicks(), { isPaused: true, eventName: 'pause' })
@@ -3220,43 +2811,25 @@ export default function Player(props) {
       if (my.nativeSub && text !== s.cue) s.cue = text
     }),
     engine.on('subFallback', (stream) => nativeFallback(stream)),
-    // The TV's own track list didn't match, so the server sends a stream with only the picked track in it. Silo is
-    // told the TV couldn't play it from the file, as the audio menu does, or it could send the same file back.
+    // The TV's own track list didn't match, so the server sends a stream with only the picked track in it.
     engine.on('audioMismatch', (index) => {
       if (index !== my.audioIndex) return
       serverLogger.playback("Audio: TV track list doesn't match, asking the server", { jellyfinIndex: index })
       reloadWithAudio(index, true)
     }),
-    // A stream opened held, for the group or after a paused Silo seek, is up and waiting on its first frame.
+    // A stream opened held is up and waiting on its first frame.
     engine.on('held', () => {
       s.loading = false
       s.buffering = false
       s.paused = true
     }),
-    // An admin ended this item's Silo session: playback stops, the player closes, and the screen behind says why.
-    playback.onEndedOnServer(async (endedId, reason) => {
-      if (endedId == null || String(endedId) !== String(s.itemId) || my.ending === endedId || my.closing) return
-      my.ending = endedId
-      my.reconnect.end()
-      my.recovery.abandon('the session ended on the server')
-      await stopSession()
-      if (gone || my.closing || String(endedId) !== String(s.itemId)) return
-      my.closing = true
-      if (props.slideshow) props.slideshow.onExit()
-      else router.back()
-      const app = shellApp()
-      if (app && app.showEndedOnServer) app.showEndedOnServer(reason)
-    }),
     engine.on('buffering', (b) => {
       s.buffering = b
       my.recovery.update({ buffering: b })
-      if (b) my.reconnect.interrupted()
     }),
     engine.on('ended', () => onEnded()),
     engine.on('error', (e) => onError(e)),
-    party.subscribe(() => syncParty()),
   ]
-  syncParty()
   store.navVisible = false
   // What another client's remote reaches while this plays, through the same handlers as the buttons.
   offs.push(
@@ -3329,7 +2902,7 @@ export default function Player(props) {
     if (!sus || gone || my.stopped) return
     // A paused player left in the background has already sent its stop, and reporting again later would overwrite
     // progress made on another device since.
-    if (!sus.wasPlaying && Date.now() - my.hiddenAt > PAUSED_BACKGROUND_EXIT_MS && !party.inPartyOrGroup()) {
+    if (!sus.wasPlaying && Date.now() - my.hiddenAt > PAUSED_BACKGROUND_EXIT_MS) {
       playback.discardCurrentSession()
       exit()
       return
@@ -3379,7 +2952,6 @@ export default function Player(props) {
     await initVideo()
     if (gone) return
     setupLifecycle()
-    every(checkSiloToken, SILO_RENEWAL_CHECK_MS)
     // A paused live stream sends no time updates, but its rewind window keeps growing, so the
     // rewind buttons can come up while it waits.
     every(() => {
@@ -3388,22 +2960,12 @@ export default function Player(props) {
     // A route without a start position starts where the item was left.
     const given = props.startPositionTicks != null && props.startPositionTicks !== ''
     const ticks = props.resume === false ? 0 : given ? Number(props.startPositionTicks) || 0 : null
-    // A group plays the feature, not Cinema Mode's trailers, which would go to everyone.
-    if (party.isInGroup() && my.prerolls > 0 && my.list[my.prerolls]) {
-      my.listPos = my.prerolls
-      my.prerolls = 0
-      await start(my.list[my.listPos], 0, featureStart(my.list[my.listPos]))
-      if (!gone) focusDefault()
-      return
-    }
-    await start(props.id, ticks == null || party.isInGroup() ? ticks : applyResumeRewind(ticks, settings.all()), featureStart(props.id))
+    await start(props.id, ticks == null ? ticks : applyResumeRewind(ticks, settings.all()), featureStart(props.id))
     // The controls stay away until a key asks for them.
     if (!gone) focusDefault()
   })
   onCleanup(() => {
     gone = true
-    my.syncs.forEach((sync) => sync.dispose())
-    party.detach()
     timers.forEach((id) => {
       clearTimeout(id)
       clearInterval(id)
@@ -3419,18 +2981,8 @@ export default function Player(props) {
     disposeTextSource()
     if (s.subTex) s.subTex.destroy()
     if (my.offMedia) my.offMedia()
-    engine.setServerSeek(null)
-    playback.releaseEndedOnServer()
-    // Home and the rows refresh what was watched, and a viewer in a room or a group goes back to its dialog over
-    // the page, where they can rejoin. Another player taking this one's place doesn't.
+    // Home and the rows refresh what was watched.
     browseRefresh({ played: true })
-    if (party.inPartyOrGroup()) {
-      setTimeout(() => {
-        const route = router.currentRoute
-        const app = shellApp()
-        if (app && app.openParty && !(route && route.path && route.path.indexOf('/player') === 0)) app.openParty(false)
-      }, 0)
-    }
   })
 
   const pageIs = (kind) => s.panel === kind
@@ -3498,7 +3050,7 @@ export default function Player(props) {
           my.consecutive = 0
           showOsd()
           if (resumeHeldScrub()) return
-          if (engine.isPaused() && !party.notifyLocal('play')) unpause()
+          if (engine.isPaused()) unpause()
         })
         return true
       }}
@@ -3506,7 +3058,7 @@ export default function Player(props) {
         whenFree(() => {
           my.consecutive = 0
           showOsd()
-          if (!engine.isPaused() && !party.notifyLocal('pause')) engine.pause()
+          if (!engine.isPaused()) engine.pause()
         })
         return true
       }}
@@ -3702,7 +3254,7 @@ export default function Player(props) {
       </view>
       <view>
         <Show when={pageIs('queue')}>
-          <QueueBrowser ref={(n) => (refs.queue = n)} canPick={() => !party.inPartyOrGroup()} onPick={onEpisode} />
+          <QueueBrowser ref={(n) => (refs.queue = n)} onPick={onEpisode} />
         </Show>
       </view>
       <view>

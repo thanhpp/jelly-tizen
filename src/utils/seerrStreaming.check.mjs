@@ -23,8 +23,9 @@ const show = { contentRatings: { results: [{ iso_3166_1: 'DE', rating: '' }, { i
 assert.equal(parentalRating(show, 'US'), 'TV-MA')
 assert.equal(parentalRating(show, 'DE'), null)
 
-// Silo sends one rating and no regional lists.
+// A single rating with no regional lists.
 assert.equal(parentalRating({ contentRating: 'TV-14' }, 'GB'), 'TV-14')
+
 assert.equal(parentalRating({ contentRatings: { results: [{ iso_3166_1: 'US', rating: 'TV-PG' }] }, contentRating: 'TV-14' }, 'US'), 'TV-PG')
 assert.equal(parentalRating(null, 'US'), null)
 

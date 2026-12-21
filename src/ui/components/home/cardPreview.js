@@ -223,20 +223,18 @@ export const createCardPreview = ({ getSettings, api, platform, onPhase, onActiv
         const source = target.MediaSources[0]
         entry.playSessionId = newPlaySessionId()
         entry.startTime = entry.trailer ? 0 : previewStartSeconds(target)
-        entry.url =
-          server.serverType === 'plex'
-            ? await serverApi.getPreviewStreamUrl({ itemId: target.Id, mediaSourceId: source.Id, playSessionId: entry.playSessionId })
-            : buildMediaPreviewUrl({
-                serverUrl: server.serverUrl,
-                serverType: server.serverType,
-                token: server.token,
-                deviceId: getDeviceId(),
-                playSessionId: entry.playSessionId,
-                itemId: target.Id,
-                mediaSourceId: isStreamlessStaticSource(target, source.Id) ? undefined : source.Id,
-                audioStreamIndex: pickPreviewAudioIndex(source, getSettings() || {}, target.OriginalLanguage),
-                segmentContainer: previewSegmentContainer(platform, caps),
-              })
+        entry.url = buildMediaPreviewUrl({
+          serverUrl: server.serverUrl,
+          serverType: server.serverType,
+          token: server.token,
+          deviceId: getDeviceId(),
+          playSessionId: entry.playSessionId,
+          itemId: target.Id,
+          mediaSourceId: isStreamlessStaticSource(target, source.Id) ? undefined : source.Id,
+          audioStreamIndex: pickPreviewAudioIndex(source, getSettings() || {}, target.OriginalLanguage),
+          segmentContainer: previewSegmentContainer(platform, caps),
+
+        })
         if (!isActive(id)) return
       }
       entry.phase = 'attached'

@@ -11,7 +11,7 @@ import { zipSync } from 'fflate'
 import { TEXT_FILE, renamed } from './releaseNames.mjs'
 import { normalizeIndexHtml } from './stageHtml.mjs'
 
-const NAME = 'JellyTizen'
+const NAME = process.env.JELLY_BENCH === '1' ? 'JellyTizen-bench' : 'JellyTizen'
 const root = fileURLToPath(new URL('..', import.meta.url))
 const args = process.argv.slice(2)
 const option = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback)

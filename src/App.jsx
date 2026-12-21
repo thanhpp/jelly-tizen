@@ -429,6 +429,12 @@ const Shell = (props) => {
         queueItems() {},
       },
     })
+    if (typeof __JELLY_BENCH__ !== 'undefined' && __JELLY_BENCH__) {
+      import('./dev/benchmark.js')
+        .then((bench) => bench.startBenchmarkAutoRun({ login: auth.login }))
+        .catch((err) => console.error('[bench] auto-run failed', err))
+      return
+    }
     router.to('/')
   })
   onCleanup(() => window.removeEventListener('keydown', onKey, true))

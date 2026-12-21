@@ -25,6 +25,8 @@ const shared = {
     // On by default, it draws every SDF text after everything else in the frame, so page text shows
     // through the open sidebar. The app's layering needs text drawn in tree order.
     __renderTextBatching__: false,
+    __JELLY_BENCH__: process.env.JELLY_BENCH === '1',
+    __JELLY_BENCH_ENDPOINT__: JSON.stringify(process.env.JELLY_BENCH === '1' ? (process.env.JELLY_BENCH_ENDPOINT || '') : ''),
   },
   resolve: {
     alias: [

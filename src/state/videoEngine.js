@@ -550,6 +550,11 @@ const applyPendingTracks = () => {
 
 const avError = (type) => {
   lastError = { code: null, message: String(type || ''), type: String(type || '') }
+  if (typeof __JELLY_BENCH__ !== 'undefined' && __JELLY_BENCH__) {
+    import('../dev/benchmark.js')
+      .then((b) => b.recordPlaybackError(lastError))
+      .catch(() => {})
+  }
   emit('error', { ...lastError, kind: 'avplay' })
 }
 
@@ -666,7 +671,7 @@ const openAvplay = async (o) => {
       if (!moved && tz.avplayGetState() === 'PLAYING') {
         const advanced = avLastMs != null && streamMs > avLastMs
         avLastMs = streamMs
-        if (advanced || Date.now() - avPlayIssuedAt > SETTLE_MS) settle()
+        if (advanced || Date.now() - avPlayIssuedAt > SETTLE_MS) settle(advanced ? streamMs : undefined)
       }
       emit('time', avTime)
       const now = Date.now()
@@ -763,9 +768,14 @@ const openAvplay = async (o) => {
   start()
 }
 
-const settle = () => {
+const settle = (positionMs) => {
   if (moved) return
   moved = true
+  if (typeof __JELLY_BENCH__ !== 'undefined' && __JELLY_BENCH__ && Number.isFinite(positionMs)) {
+    import('../dev/benchmark.js')
+      .then((b) => b.markPlaybackAdvancing({ playMethod: lastOpts?.playMethod, positionMs }))
+      .catch(() => {})
+  }
   playing()
 }
 
@@ -778,6 +788,11 @@ export const open = async (opts) => {
   clearTimers()
   dropPlayOnSeeked()
   lastOpts = opts
+  if (typeof __JELLY_BENCH__ !== 'undefined' && __JELLY_BENCH__) {
+    import('../dev/benchmark.js')
+      .then((b) => b.markPlaybackStart({ playMethod: opts?.playMethod, requestedCodec: opts?.requestedCodec }))
+      .catch(() => {})
+  }
   seekWatch = null
   holding = !!opts.hold
   heldPlay = null

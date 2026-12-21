@@ -1,22 +1,17 @@
 {
-  "name": "moonfin",
+  "name": "jelly-tizen",
+  "description": "Personal Jellyfin client fork of Moonfin targeting only Samsung QLED Q8FAAKXXV (2025, software version 2103 / Tizen 9.0+)",
   "version": "3.2.0",
   "private": true,
   "type": "module",
   "scripts": {
     "postinstall": "node scripts/patch-renderer.mjs && node scripts/reader-assets.mjs && node scripts/subtitle-assets.mjs",
-    "build:webos": "node scripts/vite.mjs webos legacy build",
-    "build:webos:modern": "node scripts/vite.mjs webos modern build",
-    "build:tizen": "node scripts/vite.mjs tizen modern build",
-    "build:tizen:legacy": "node scripts/vite.mjs tizen legacy build",
-    "package:webos": "npm run build:webos && npm run build:webos:modern && node scripts/package.mjs webos",
-    "package:tizen": "npm run build:tizen:legacy && npm run build:tizen && node scripts/package.mjs tizen",
-    "package:vega": "node vega/build.mjs",
-    "package:xbox": "node xbox/build.mjs",
+    "build:tizen": "node scripts/vite.mjs build",
+    "package:tizen": "npm run build:tizen && node scripts/package.mjs",
     "fonts": "node scripts/fonts.mjs",
     "icons": "node scripts/icons.mjs",
     "check": "node scripts/checks.mjs",
-    "dev": "node scripts/vite.mjs webos modern"
+    "dev": "node scripts/vite.mjs"
   },
   "dependencies": {
     "@solidjs/router": "0.16.3",
@@ -35,8 +30,6 @@
     "whatwg-fetch": "3.6.20"
   },
   "devDependencies": {
-    "@babel/core": "7.29.13",
-    "@babel/preset-env": "7.29.14",
     "@lightningjs/msdf-generator": "1.4.0",
     "@vitejs/plugin-legacy": "8.2.4",
     "opentype.js": "2.0.0",

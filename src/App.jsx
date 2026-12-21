@@ -32,7 +32,6 @@ import { startIdle, wake } from './state/shell/idle.js'
 import { markPopupsRead, pendingPopups } from './state/shell/messages.js'
 import { startConnection } from './state/shell/connection.js'
 import { releaseVideos, startLifecycle } from './state/shell/lifecycle.js'
-import { dismissUpdate, scheduleUpdateCheck } from './state/shell/update.js'
 import { requestExit } from './state/shell/exit.js'
 import { checkSeerr, seerrState } from './state/seerr.js'
 import { configureIncomplete } from './ui/components/livetv/incompleteSetup.js'
@@ -62,9 +61,8 @@ const ShuffleOverlay = lazy(() => import('./ui/components/library/ShuffleOverlay
 const AccountMenu = lazy(() => import('./ui/components/shell/AccountMenu.jsx'))
 const AvatarPicker = lazy(() => import('./ui/components/shell/AvatarPicker.jsx'))
 const ServerMessages = lazy(() => import('./ui/components/shell/ServerMessages.jsx'))
-const UpdateNotification = lazy(() => import('./ui/components/shell/UpdateNotification.jsx'))
 const Screensaver = lazy(() => import('./ui/components/shell/Screensaver.jsx'))
-const PRELOADS = [Details, DetailModals, AccountMenu, ShuffleOverlay, PartyLayer, ServerMessages, AvatarPicker, UpdateNotification, Screensaver]
+const PRELOADS = [Details, DetailModals, AccountMenu, ShuffleOverlay, PartyLayer, ServerMessages, AvatarPicker, Screensaver]
 
 if (import.meta.env.VITE_LAB) import('./ui/components/shell/lab/Lab.jsx')
 
@@ -154,7 +152,7 @@ const Shell = (props) => {
   }
   const closeOverlay = () => {
     setOverlay('')
-    if (!app.maybeUpdate()) restoreFocus()
+    restoreFocus()
   }
   const setNote = (slot, note) => setNotes({ ...untrack(notes), [slot]: note || null })
 
@@ -199,17 +197,6 @@ const Shell = (props) => {
     },
     openShuffle() {
       if (store.authenticated) openOverlay('shuffle', 'shuffle')
-    },
-    maybeUpdate() {
-      if (!shell.update || overlay() || shell.timesUp || !store.authenticated || GATE_ROUTES.indexOf(routePath()) >= 0) return false
-      openOverlay('update', false)
-      return true
-    },
-    // The version counts as seen once closed, so the panel isn't offered again on the way out.
-    onUpdateClose() {
-      setOverlay('')
-      restoreFocus()
-      dismissUpdate()
     },
     // Messages the admin set to open the window do, once Home is up and nothing else is.
     maybePopup() {
@@ -449,8 +436,6 @@ const Shell = (props) => {
       checkSeerr().then(() => configureIncomplete(untrack(() => store.user)))
     }),
   )
-  const updateGate = createMemo(() => store.authenticated && settings.get('updateNotificationsEnabled') !== false)
-  createEffect(on(updateGate, () => scheduleUpdateCheck(), { defer: true }))
   createEffect(
     on(
       () => shell.timesUp,
@@ -503,7 +488,6 @@ const Shell = (props) => {
     startConnection()
     // A Smart Hub tile's title opens once someone is past the gates.
     startLifecycle(() => store.authenticated && !!store.user && !shell.timesUp && GATE_ROUTES.indexOf(routePath()) < 0)
-    scheduleUpdateCheck()
     remoteControl.setAppControls({
       current: {
         wakeScreensaver: wake,
@@ -673,11 +657,6 @@ const Shell = (props) => {
             ]}
             onDialog={app.onDialog}
           />
-        </Show>
-      </view>
-      <view>
-        <Show when={overlay() === 'update'}>
-          <UpdateNotification ref={keep('update')} onUpdateClose={app.onUpdateClose} />
         </Show>
       </view>
       <ConnectionBanner show={shell.connection !== 'connected' && store.authenticated} />

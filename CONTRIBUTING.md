@@ -1,6 +1,6 @@
-# Contributing to Moonfin for Smart TVs
+# Contributing to jelly-tizen
 
-Thanks for wanting to help. Moonfin for Smart TVs is one SolidTV codebase that ships to Samsung Tizen, LG webOS, Fire TV (Vega) and Xbox, from 2016 sets running a 2014 browser engine up to current models. This page covers how to get a change from your machine onto a TV and into a release. The deeper reference material is on the [wiki](https://github.com/Moonfin-Client/Smart-TV/wiki), and [Development](https://github.com/Moonfin-Client/Smart-TV/wiki/Development) in particular is worth reading before your first change.
+Thanks for wanting to help. jelly-tizen is a personal, Jellyfin-only fork of [Moonfin-Client/Smart-TV](https://github.com/Moonfin-Client/Smart-TV) for one Samsung QLED Q8FAAKXXV (Tizen 9.0+). This page covers how to get a change from your machine onto the TV.
 
 ## Before you start
 
@@ -28,8 +28,8 @@ npm run package:xbox      # Xbox .msix, on Windows
 ## Making changes
 
 - Match the surrounding code.
-- Keep platform code out of the shared code. Shared code never calls Luna services, `tizen.*` or `webapis.*` directly. Anything that touches a native API belongs in `src/platform/tizen/`, `src/platform/webos/`, `src/platform/vega/` or `src/platform/xbox/`, reached through `services/platformModule.js`.
-- The oldest TVs run a Chrome 38 engine. Each LG and Samsung package carries an ES5 bundle for them, with syntax transpiled and built-ins polyfilled, but missing browser APIs aren't. `node scripts/check-legacy-js.mjs dist/webos-legacy dist/tizen-legacy` fails on anything those engines can't parse, and CI runs it on every pull request.
+- Keep platform code out of the shared code. Shared code never calls `tizen.*` or `webapis.*` directly. Anything that touches a native API belongs in `src/platform/tizen/`, reached through `services/platformModule.js`.
+- The build targets Chrome 98 and up (Tizen 7+) and emits SystemJS chunks, because the TV loads the app from file://.
 - The app draws its own UI on a WebGL canvas, so there is no CSS. New themed UI reads its colors from `theme()` in `src/ui/theme.js`.
 - Low-end sets are limited by raster cost, not JavaScript. Every animated element, shadow and blur has a frame-rate price on a webOS 3 set, so check your change with General > Performance on Performance as well as High Quality.
 - Run the checks before you push: `npm run check`.

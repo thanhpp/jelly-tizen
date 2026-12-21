@@ -13,7 +13,7 @@ import { isPlexServer } from '../utils/plexUrls.js'
 import { isValidHexColor } from '../theme/themeSpec.js'
 import { blurFromServer } from '../utils/blurScale.js'
 import { resolveSortOrder } from '../utils/homeRowSorting.js'
-import { findMissingTheme, hydrateServerThemes, refreshServerThemes, updateServerThemes } from './serverThemes.js'
+import { hydrateServerThemes, refreshServerThemes, updateServerThemes } from './serverThemes.js'
 import { LEGACY_MEDIA_BAR_SOURCES, MEDIA_BAR_SORT_ORDERS, MEDIA_BAR_SOURCES, NEW_MOVIE_DAYS, NEW_RELEASE_DAYS } from '../utils/mediaBarNewRelease.js'
 import { DATE_FORMATS } from '../utils/dateFormat.js'
 import { DETAIL_ORIGINAL_TITLE_MODES, LIBRARY_ORIGINAL_TITLE_MODES } from '../utils/originalTitle.js'
@@ -377,7 +377,7 @@ export const SYNCABLE_KEYS = [
   'controlsHideDelay', 'hdrControlsDimming',
   'maxVideoResolution', 'playerZoomMode', 'mediaSegmentAutoHide',
   'exitConfirmation',
-  'diagnosticLoggingEnabled', 'updateNotificationsEnabled',
+  'diagnosticLoggingEnabled',
   'uiLanguage',
   'mergeRadarrSonarrCalendars',
   'radarrCalendarShowCinema', 'radarrCalendarShowDigital', 'radarrCalendarShowPhysical',
@@ -667,7 +667,6 @@ const pullFromServer = async (serverUrl, token) => {
     // Applying that would draw the whole app again at every launch for nothing.
     const result = withRowTypesPatch(prev, patch)
     if (Object.keys(result).some((key) => !sameSyncedValue(result[key], prev[key]))) settings.update(patch, { silent: true })
-    findMissingTheme()
     return 'applied'
   } catch (e) {
     console.warn('[settingsSync] pull failed:', e.message)
@@ -796,7 +795,6 @@ export const loadSyncProfile = async () => {
   })
   if (homeRows !== undefined) local.homeRows = homeRows
   settings.update(local, { silent: true })
-  findMissingTheme()
   applyLogging()
   return true
 }

@@ -6,7 +6,7 @@ import { stubUnloadable } from '../../scripts/stubUnloadable.mjs'
 
 stubUnloadable()
 const STORAGE = 'data:text/javascript,const kept={};export const getFromStorage=async(k)=>kept[k];export const saveToStorage=async(k,v)=>{kept[k]=v}'
-registerHooks({ resolve: (spec, ctx, next) => (spec === '@moonfin/platform-webos/storage' ? { url: STORAGE, shortCircuit: true } : next(spec, ctx)) })
+registerHooks({ resolve: (spec, ctx, next) => (spec === '@moonfin/platform-tizen/storage' ? { url: STORAGE, shortCircuit: true } : next(spec, ctx)) })
 const { profileToLocal, localToProfile, resolveFromEnvelope } = await import('./settingsSync.js')
 
 const switches = (local) => ['Movie', 'Show', 'Season', 'Episode', 'BoxSet'].map((type) => local[`hideDetailsMediaDescription${type}`])

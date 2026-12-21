@@ -314,7 +314,6 @@ const makeActions = (page, data) => {
     },
     openQrLink: (label, url, returnFocusTo) => push({ view: 'qrLink', label, url, returnFocusTo }),
     openThemes: () => push({ view: 'themes', returnFocusTo: 'setting-themeSelection', focusSid: 'theme-card-' + activeThemeId(s()) }),
-    openThemeStore: () => push({ view: 'themeStore', returnFocusTo: 'setting-themeStore' }),
     openHomeRows: () => push({ view: 'homeRows', label: $L('Rows'), returnFocusTo: 'setting-homeRows' }),
     openDetailButtons: () => push({ view: 'buttonLayout', kind: 'detail', returnFocusTo: 'setting-detailButtons' }),
     openOsdButtons: () => push({ view: 'buttonLayout', kind: 'osd', returnFocusTo: 'setting-osdButtons' }),

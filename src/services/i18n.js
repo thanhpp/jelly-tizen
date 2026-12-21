@@ -26,23 +26,6 @@ const fetchJson = (url) =>
     xhr.send(null)
   })
 
-// A release the update loader booted from storage carries its own copy of the strings for the
-// language it was downloaded under, newer than the package's. Any other language comes from the package.
-const fetchStored = (name) => {
-  const ota = typeof window !== 'undefined' && window.__moonfinOta
-  if (!ota || !ota.read) return Promise.resolve(null)
-  return ota.read(`resources/${name}/strings.json`).then(
-    (text) => {
-      try {
-        return JSON.parse(text)
-      } catch (e) {
-        return null
-      }
-    },
-    () => null
-  )
-}
-
 // A uiLanguage of "system", or none at all, follows the TV.
 const resolveLocale = (locale) =>
   !locale || /^(system|auto|default)$/i.test(locale) ? (navigator.language || 'en-US') : locale
@@ -52,7 +35,7 @@ export const loadStrings = async (locale) => {
   table = {}
   if (/^en(-US)?$/i.test(current)) return current
   for (const name of candidates(current)) {
-    const data = (await fetchStored(name)) || (await fetchJson(`resources/${name}/strings.json`))
+    const data = await fetchJson(`resources/${name}/strings.json`)
     if (data) {
       table = data
       break

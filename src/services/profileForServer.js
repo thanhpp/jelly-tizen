@@ -1,4 +1,4 @@
-import {compareVersions} from './versionChecker';
+import {compareVersions} from '../utils/compareVersions';
 
 const serverVersions = new Map();
 

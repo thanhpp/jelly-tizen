@@ -10,12 +10,10 @@ import * as seerrApi from '../../../services/seerrApi.js'
 import serverLogger from '../../../services/serverLogger.js'
 import { acceptsReports } from '../../../services/clientLogUpload.js'
 import { getBlockedRatings, setBlockedRatings } from '../../../services/parentalControls.js'
-import { checkForUpdatesDetailed } from '../../../services/versionChecker.js'
 import { api, getApiKey, getServerType, getServerUrl, getUserId } from '../../../services/jellyfinApi.js'
 import { defaultSettings } from '../../../context/defaultSettings.js'
 import { builtInFocusColor, getAvailableThemes, isBuiltInThemeId, isStoreThemeId, resolveThemeById } from '../../../theme/themeRegistry.js'
 import { parseExternalTheme } from '../../../theme/externalTheme.js'
-import { fetchThemeStoreCatalog, fetchThemeJson } from '../../../services/themeStoreApi.js'
 import { clearAllStorage } from '../../../services/storage.js'
 import { ratingIsRanked, sortRatingsBySeverity } from '../../../utils/parentalFilter.js'
 import { formatPlaybackTimeSlot } from '../../../utils/playbackTimeLabels.js'
@@ -621,32 +619,6 @@ CUSTOM.rommPanel = (page, row, ctx) => {
   const error = rommError(romm, st)
   if (error) out.push({ type: 'text', style: 'error', k: 'romm-err', text: error })
   return out
-}
-
-CUSTOM.checkForUpdates = (page) => {
-  const st = page._update || (page._update = { state: 'idle', message: '' })
-  return navEntry(
-    'check-for-updates',
-    $L('Check for Updates'),
-    st.state === 'checking' ? $L('Checking...') : st.message || $L('Check for the latest Moonfin release'),
-    'system_update_alt',
-    {
-      press: async (pg) => {
-        const u = pg._update
-        if (u.state === 'checking') return
-        u.state = 'checking'
-        pg.refresh()
-        const result = await checkForUpdatesDetailed().catch(() => ({ status: 'error' }))
-        if (result.status === 'update') {
-          u.message = $L('Version {version} is available').replace('{version}', result.latestVersion)
-          window.dispatchEvent(new CustomEvent('moonfin:show-update'))
-        } else if (result.status === 'current') u.message = $L('You are on the latest version')
-        else u.message = $L('Could not reach the update server')
-        u.state = 'done'
-        pg.refresh()
-      },
-    }
-  )
 }
 
 // The six time slots drawn against a sample time, so the layout can be judged without playing.
@@ -1280,133 +1252,6 @@ SCREENS.themes = {
         }))
       )
     )
-  },
-}
-
-// The catalog is read the first time the store opens, since most viewers never look. Store
-// cards act like install and uninstall: saving applies the theme, and a saved one is removed.
-// Saved state goes by the theme file's own id, which `ownIds` maps a catalog entry to once saved.
-const themeStore = (page) => page._themeStore || (page._themeStore = { catalog: [], loading: false, error: false, busyId: null, ownIds: {}, failed: {} })
-const ownId = (st, entry) => st.ownIds[entry.id] || entry.id
-
-const fetchStoreTheme = async (st, entry) => {
-  try {
-    return await fetchThemeJson(entry.file)
-  } catch (e) {
-    st.failed[entry.id] = 'network'
-    throw e
-  }
-}
-
-// [raw] is the theme file when a preview already fetched it.
-const pressStoreTheme = async (page, entry, raw) => {
-  const st = themeStore(page)
-  if (st.busyId) return
-  st.busyId = entry.id
-  st.failed = {}
-  page.refresh()
-  try {
-    if (isStoreThemeId(ownId(st, entry))) await deleteStoreTheme(ownId(st, entry))
-    else {
-      const file = raw || (await fetchStoreTheme(st, entry))
-      let spec
-      try {
-        spec = await saveStoreTheme(file)
-      } catch (e) {
-        st.failed[entry.id] = 'invalid'
-        throw e
-      }
-      st.ownIds[entry.id] = spec.id
-      pickTheme(page, spec.id)
-    }
-  } catch (e) {
-    console.warn('[themeStore] could not change', entry.id, e && e.message)
-  }
-  st.busyId = null
-  page.refresh()
-}
-
-// A theme not saved yet is fetched and drawn without saving it.
-const previewStoreTheme = async (page, entry) => {
-  const st = themeStore(page)
-  if (st.busyId) return
-  st.busyId = entry.id
-  st.failed = {}
-  page.refresh()
-  let raw
-  let spec
-  try {
-    raw = await fetchStoreTheme(st, entry)
-    try {
-      spec = parseExternalTheme(raw)
-    } catch (e) {
-      st.failed[entry.id] = 'invalid'
-      throw e
-    }
-  } catch (e) {
-    console.warn('[themeStore] could not preview', entry.id, e && e.message)
-  }
-  st.busyId = null
-  page.refresh()
-  if (spec) previewThenAsk(page, spec, 'store-theme-' + entry.id, () => pressStoreTheme(page, entry, raw))
-}
-
-const storeFailure = (kind) =>
-  kind === 'network' ? $L("Couldn't download this theme. Check your connection and try again.") : $L("This theme couldn't be loaded.")
-
-SCREENS.themeStore = {
-  clean: true,
-  title: () => $L('Theme Store'),
-  entries: (page) => {
-    const st = themeStore(page)
-    if (!st.catalog.length && !st.loading && !st.tried) {
-      st.loading = true
-      st.error = false
-      st.tried = true
-      fetchThemeStoreCatalog()
-        .then((list) => {
-          st.catalog = list
-        })
-        .catch(() => {
-          st.error = true
-        })
-        .then(() => {
-          st.loading = false
-          page.refresh()
-        })
-    }
-    const message = (text) => [{ type: 'text', style: 'storeMessage', k: 'store', text }]
-    if (st.loading) return message($L('Loading themes…'))
-    if (st.error) return message($L("Couldn't load the Theme Store. Check your connection and try again."))
-    if (!st.catalog.length) return message($L('No themes are available right now.'))
-    const card = over(page.p.tileFill, page.p.view)
-    const lit = over(page.p.tileFocusFill, page.p.view)
-    return [
-      themeCards(
-        st.catalog.map((entry) => {
-          const saved = isStoreThemeId(ownId(st, entry))
-          const stops = swatchStops(entry.swatch)
-          const failed = st.failed[entry.id]
-          return {
-            sid: 'store-theme-' + entry.id,
-            name: entry.displayName,
-            desc: failed ? storeFailure(failed) : entry.description || '',
-            selected: false,
-            tick: saved,
-            stripe: stops && stripeShader(stops, card),
-            stripeLit: stops && stripeShader(stops, lit),
-            action: st.busyId === entry.id ? $L('Working...') : saved ? $L('Remove') : $L('Save & apply'),
-            press: (pg) => pressStoreTheme(pg, entry),
-            preview: saved ? null : (pg) => previewStoreTheme(pg, entry),
-          }
-        })
-      ),
-    ]
-  },
-  // A store that opened empty reads the catalog again next time.
-  leave: (page) => {
-    const st = themeStore(page)
-    if (!st.catalog.length) st.tried = false
   },
 }
 

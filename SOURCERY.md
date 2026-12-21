@@ -6,11 +6,10 @@ Don't comment on generated files: `**/package-lock.json` and the MSDF font atlas
 
 ## App source (`src/**`)
 
-Moonfin for Smart TVs is one SolidJS app on the SolidTV renderer (a fork of the LightningJS renderer), built for LG webOS, Samsung Tizen, Amazon Fire TV (Vega) and Xbox. Every screen draws into one WebGL canvas, so the interface has no DOM and no CSS. src/services, src/utils and src/platform/<platform> are the data layer and the per platform code, src/pages and src/ui the screens, and vega/, xbox/ and packaging/ do the packaging.
+jelly-tizen is one SolidJS app on the SolidTV renderer (a fork of the LightningJS renderer), built for one Samsung Tizen TV. Every screen draws into one WebGL canvas, so the interface has no DOM and no CSS. src/services, src/utils and src/platform/tizen are the data layer and the platform code, src/pages and src/ui the screens, and packaging/tizen does the packaging.
 
-- The browser floor is Chrome 38 (webOS 3). The legacy bundle is ES5 with only the polyfills listed in vite.config.js and src/fastPolyfills.js, so a built-in or DOM API outside those needs a fallback. Don't suggest newer browser APIs or dependency swaps for built-ins as a cleanup.
-- Never use Solid stores (createStore, createMutable), since they need Proxy, which Chrome 38 lacks. Use signals, or reactive() from src/state/reactive.js.
-- A packaged file loaded anywhere but a node's src (a font, a script, a sound, a worker, a url() in a DOM stylesheet) goes through assetUrl() from src/utils/assetUrl.js, so a TV running an in-app update uses that update's copy. Images on nodes get this from the renderer patch.
+- The browser floor is Chrome 98 (Tizen 7+). The bundle is built by vite.config.js for that target, so don't suggest ES5 fallbacks.
+- A packaged file loaded anywhere but a node's src (a font, a script, a sound, a worker, a url() in a DOM stylesheet) goes through assetUrl() from src/utils/assetUrl.js.
 - Chrome 38 has no KeyboardEvent.key, so src/app/keys.js lists every key by its code. A new key goes there before anything handles it.
 - A key handler stops a key only by returning exactly `true`. Anything else lets it bubble up the focus path, and what nothing handles reaches App, where Back goes back or asks to exit.
 - Every dynamic child (`<For>`, `<Index>`, `<Show>`) gets a container of its own, because the renderer draws children in the order their nodes were created, not their place in the JSX.

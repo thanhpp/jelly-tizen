@@ -277,7 +277,6 @@ export const defaultSettings = {
 	kidsModeGrownUps: [],
 	serverSortBy: 'name',
 	exitConfirmation: true,
-	updateNotificationsEnabled: true,
 	navbarPosition: 'top',
 	// A value this app doesn't know draws classic.
 	topNavbarStyle: 'classic',

@@ -33,7 +33,6 @@ const STUBS = {
     export const getMoonfinThemes = async () => s.themes
     export const saveMoonfinProfile = async (profile, values) => { s.pushes.push({ profile, values }) }`,
   'services/serverLogger.js': `export default { init: () => {}, setEnabled: () => {}, setRecording: () => {} }`,
-  'services/themeStoreApi.js': `export const fetchCatalogTheme = async () => null`,
 }
 registerHooks({
   load(url, ctx, next) {

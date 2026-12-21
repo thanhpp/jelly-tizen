@@ -10,7 +10,6 @@ dist
 out
 *.ipk
 *.wgt
-moonfin-ota-*
 *.zip
 *.vpkg
 *.msix
@@ -26,9 +25,6 @@ public/subtitles-octopus-worker-legacy.js
 public/subtitles-octopus-worker.wasm
 public/ass-fallback-font.ttf
 
-# test clips for the Xbox probe, made by probe/make-clips.cjs
-xbox/probe/media
-
 # left over from the old build-clis package in tools
 tools/package-lock.json
 
@@ -36,3 +32,7 @@ tools/package-lock.json
 .DS_Store
 .vscode
 *.log
+
+# agent plans and raw benchmark output
+.agents/
+bench-out/

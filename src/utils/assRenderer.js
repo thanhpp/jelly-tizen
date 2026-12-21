@@ -2,7 +2,6 @@
 // setAssTime keeps in step with the video.
 
 import {parseSubtitleText} from './subtitleText.js';
-import {assetUrl} from './assetUrl.js';
 
 // The worker files use arrow functions (Chrome 45 and up) and `let` in sloppy mode (Chrome 49
 // and up), so support is gated on the Chrome version rather than on createImageBitmap.
@@ -30,25 +29,9 @@ const supportsWasmBlend = () => {
 
 const ENGINE = 'subtitles-octopus-worker.js';
 const LEGACY_ENGINE = 'subtitles-octopus-worker-legacy.js';
-const WASM = 'subtitles-octopus-worker.wasm';
 const FALLBACK_FONT = 'ass-fallback-font.ttf';
-const fullUrl = (path) => new URL(assetUrl(path), document.baseURI).href;
 
-// The engine's files as the worker gets them. When an in-app update replaced any of them, the
-// worker starts from a short script that names each file, since a worker started from a blob URL
-// can't find its wasm and font beside itself. Otherwise it loads straight from the package.
-let engineFiles = null;
-export const engine = () => {
-	if (engineFiles) return engineFiles;
-	const updated = [ENGINE, LEGACY_ENGINE, WASM, FALLBACK_FONT].some((path) => assetUrl(path) !== path);
-	const boot = (worker) => URL.createObjectURL(new Blob([
-		`var Module={locateFile:function(p){return p===${JSON.stringify(WASM)}?${JSON.stringify(fullUrl(WASM))}:p}};importScripts(${JSON.stringify(fullUrl(worker))})`
-	], {type: 'application/javascript'}));
-	engineFiles = updated
-		? {workerUrl: boot(ENGINE), legacyWorkerUrl: boot(LEGACY_ENGINE), fallbackFont: fullUrl(FALLBACK_FONT)}
-		: {workerUrl: ENGINE, legacyWorkerUrl: LEGACY_ENGINE, fallbackFont: FALLBACK_FONT};
-	return engineFiles;
-};
+export const engine = () => ({workerUrl: ENGINE, legacyWorkerUrl: LEGACY_ENGINE, fallbackFont: FALLBACK_FONT});
 
 const createRenderer = async (options, onError) => {
 	try {

@@ -11,7 +11,6 @@ export const shell = appState.plugin({
   // NoConnection, the banner ('connected', 'reconnecting' or 'disconnected') and an update on offer.
   offline: false,
   connection: 'connected',
-  update: '',
 })
 
 let app = null

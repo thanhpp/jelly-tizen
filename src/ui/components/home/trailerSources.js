@@ -10,7 +10,7 @@ import serverLogger from '../../../services/serverLogger.js'
 import * as settings from '../../../state/settings.js'
 import { followCaptions, getTrailerStartTime, loadCaptions, skipSegments } from './trailerExtras.js'
 import { isPlexServer, withPlexToken } from '../../../utils/plexUrls.js'
-import { getSharedVideoElement } from '@moonfin/platform-webos/video'
+import { getSharedVideoElement } from '../../../services/video.js'
 
 const itemsOf = (res) => (Array.isArray(res) ? res : (res && res.Items) || [])
 

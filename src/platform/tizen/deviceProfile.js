@@ -724,7 +724,7 @@ export const getJellyfinDeviceProfile = async (options = {}) => {
 	];
 
 	return {
-		Name: `Moonfin Tizen ${caps.tizenVersion}`,
+		Name: `JellyTizen ${caps.tizenVersion}`,
 		MaxStreamingBitrate: maxBitrate,
 		MaxStaticBitrate: maxBitrate,
 		MaxStaticMusicBitrate: 40000000,

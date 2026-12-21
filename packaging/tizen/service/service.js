@@ -1,10 +1,9 @@
-// Moonfin's Smart Hub preview service. The app hands it preview data in an app control
-// request, and it sets that with webapis.preview. It also relaunches the app after an
-// in-app update.
+// JellyTizen's Smart Hub preview service. The app hands it preview data in an app control
+// request, and it sets that with webapis.preview. It also relaunches the app on request.
 /* global tizen, webapis, module */
 
 var packageId = tizen.application.getCurrentApplication().appInfo.packageId;
-var applicationId = packageId + '.moonfin';
+var applicationId = packageId + '.jellytizen';
 var remoteMessagePort;
 
 // A service's own log is hard to get at, so every line also goes to the app.

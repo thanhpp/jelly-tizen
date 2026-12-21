@@ -1570,17 +1570,6 @@ const loadCrop = (src, sx, sy, sw, sh, premultiplyAlpha) => {
 };
 export class ImageTexture extends Texture {`
 )
-// An image the running in-app update replaced loads from the blob URL the update loader made for it
-// (scripts/ota/loader.js, src/utils/assetUrl.js), so a release can change images without a reinstall.
-// The cache key stays the package path.
-patch(
-  core + 'textures/ImageTexture.js',
-  '/* moonfin: updated images load from storage */',
-  `        const absoluteSrc = convertUrlToAbsolute(src);`,
-  `        /* moonfin: updated images load from storage */
-        const updated = typeof window !== 'undefined' && window.__moonfinOta && window.__moonfinOta.files;
-        const absoluteSrc = convertUrlToAbsolute((updated && updated[src.replace(/^\\.\\//, '')]) || src);`
-)
 patch(
   core + 'textures/ImageTexture.js',
   '/* moonfin: the img path cuts crops */',

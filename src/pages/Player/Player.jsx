@@ -1901,7 +1901,7 @@ export default function Player(props) {
       const chosen = my.quality == null ? null : my.quality
       track.open({
         title: $L('Max Bitrate'),
-        rows: getQualityPresets().map((q) => ({ id: q.value, label: q.label, selected: q.value === chosen })),
+        rows: getQualityPresets(my.info && my.info.mediaSource, my.quality).map((q) => ({ id: q.value, label: q.label, selected: q.value === chosen })),
         footers: [`${$L('Current')}: ${(my.info && my.info.playMethod) || $L('Unknown')}`],
       })
     }

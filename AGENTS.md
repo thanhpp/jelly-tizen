@@ -4,6 +4,7 @@
 
 - Samsung Tizen TV app `JellyTizen` (app ID `JellyTiz01.jellytizen`, package `JellyTiz01`).
 - Single-endpoint Jellyfin client. Do not add multi-server, Plex, Emby Connect, Watch Party, or OTA.
+- UI locales are limited to English (`en-US`) and Vietnamese (`vi`). Do not add other UI translation files.
 
 ## Build & Test Commands
 

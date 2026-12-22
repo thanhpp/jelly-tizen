@@ -6,6 +6,8 @@ jelly-tizen is a personal Jellyfin-only fork of [Moonfin-Client/Smart-TV](https:
 
 This fork targets only the Samsung QLED Q8FAAKXXV (2025), running software version 2103 (Tizen 9.0+). It does not support webOS, Fire TV, Xbox, legacy Tizen, or non-Jellyfin servers.
 
+UI translations are limited to English (`en-US`) and Vietnamese (`vi`). Media audio and subtitle language selection remains unaffected.
+
 ## Building
 
 Use a current Node.js LTS release (22.15 or newer) and npm.

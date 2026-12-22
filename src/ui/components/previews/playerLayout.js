@@ -52,13 +52,12 @@ export const playerMoment = (moment, s) => {
   let focus = null
   if (moment === 'seek') focus = 'progress'
   else if (moment === 'middle' || moment === 'paused') focus = 'button'
-  const fit = moment === 'watching' ? 'autoCrop' : s.playerZoomMode || 'fit'
+  const fit = s.playerZoomMode === 'stretch' ? 'stretch' : 'fit'
   return { paused: paused || scrubPaused, describing, subtitles, skip, card, controls, progress, focus, fit, timeout }
 }
 
-// The picture's box on the design screen: a 2.39:1 film for Fit, cropped to fill, or stretched.
+// The picture's box on the design screen: a 2.39:1 film, fit or stretched.
 export const pictureBox = (fit) => {
-  if (fit === 'autoCrop') return { x: -165, y: 0, w: 1290, h: 540, scaleY: 1 }
   if (fit === 'stretch') return { x: 0, y: 0, w: 960, h: 402, scaleY: 1.3433 }
   return { x: 0, y: 69, w: 960, h: 402, scaleY: 1 }
 }

@@ -18,7 +18,8 @@ assert.equal(playerMoment('end', {}).controls, false)
 assert.equal(playerMoment('airDate', { showNextAirDate: false }).card, null)
 assert.equal(playerMoment('paused', { showDescriptionOnPause: true }).subtitles, false)
 assert.equal(playerMoment('seek', { trickPlayMode: 'disabled' }).paused, false)
-assert.equal(playerMoment('watching', { playerZoomMode: 'stretch' }).fit, 'autoCrop')
+assert.equal(playerMoment('watching', { playerZoomMode: 'stretch' }).fit, 'stretch')
+assert.equal(playerMoment('watching', { playerZoomMode: 'autoCrop' }).fit, 'fit')
 assert.deepEqual(pictureBox('fit'), { x: 0, y: 69, w: 960, h: 402, scaleY: 1 })
 
 // Both time rows, as measured on screen: the row over the bar starts at 892 and the bar at 931, so

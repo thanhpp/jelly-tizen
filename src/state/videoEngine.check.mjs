@@ -163,8 +163,8 @@ globalThis.__platform = 'tizen'
   })
   const kinds = av.calls.map((c) => c[0])
   assert.deepEqual(kinds.slice(0, 4), ['open', 'method', 'rect', 'prop'], 'open, display, then the user agent')
-  assert.deepEqual(av.calls[1], ['method', 'PLAYER_DISPLAY_MODE_FULL_SCREEN'], 'fit with a declared aspect gets a shaped box')
-  assert.deepEqual(av.calls[2], ['rect', 0, 140, 1920, 800])
+  assert.deepEqual(av.calls[1], ['method', 'PLAYER_DISPLAY_MODE_LETTER_BOX'], 'fit letterboxes, whatever aspect is declared')
+  assert.deepEqual(av.calls[2], ['rect', 0, 0, 1920, 1080])
   assert.deepEqual(av.calls[3], ['prop', 'USER_AGENT', 'JellyfinTizenClient'])
   assert.equal(av.calls.some((c) => c[0] === 'prop' && c[1] === 'ADAPTIVE_INFO'), false, 'no adaptive info for a file')
   assert.equal(av.calls.filter((c) => c[0] === 'method').length, 2, 'the display goes on again after prepare')
@@ -242,7 +242,7 @@ globalThis.__platform = 'tizen'
   assert.equal(av.calls.some((c) => c[0] === 'play'), false)
   av.listener.onbufferingcomplete()
   await opening
-  assert.deepEqual(av.calls[1], ['method', 'PLAYER_DISPLAY_MODE_CROPPED_FULL'])
+  assert.deepEqual(av.calls[1], ['method', 'PLAYER_DISPLAY_MODE_LETTER_BOX'])
   assert.deepEqual(av.calls[2], ['rect', 0, 0, 1920, 1080])
   assert.ok(av.calls.some((c) => c[0] === 'prop' && c[1] === 'SET_MODE_4K' && c[2] === 'TRUE'))
   assert.ok(av.calls.some((c) => c[0] === 'prop' && c[1] === 'ADAPTIVE_INFO' && c[2] === 'FIXED_MAX_RESOLUTION=3840X2160|STARTBITRATE=HIGHEST|SKIPBITRATE=LOWEST'))
@@ -416,23 +416,19 @@ for (const starts of [false, true]) {
   await engine.stop()
 }
 
-// Tizen: fill falls back to FULL_SCREEN when AVPlay rejects CROPPED_FULL.
-{
+// Tizen: AVPlay gets only letterbox or full screen, on the whole panel. A legacy fill or autoCrop is fit.
+for (const [zoomMode, method] of [
+  ['stretch', 'PLAYER_DISPLAY_MODE_FULL_SCREEN'],
+  ['fill', 'PLAYER_DISPLAY_MODE_LETTER_BOX'],
+  ['autoCrop', 'PLAYER_DISPLAY_MODE_LETTER_BOX'],
+]) {
   const av = makeAvplay()
-  av.setDisplayMethod = (m) => {
-    av.calls.push(['method', m])
-    if (m === 'PLAYER_DISPLAY_MODE_CROPPED_FULL') throw new Error('not supported')
-  }
   globalThis.webapis = { avplay: av }
-  engine.setZoom('fill', null)
+  engine.setZoom(zoomMode, 2.4)
   await engine.open({ url: 'http://s/v.mkv', playMethod: 'DirectPlay', mediaSource: {} })
-  assert.deepEqual(
-    av.calls.filter((c) => c[0] === 'method').slice(0, 2),
-    [
-      ['method', 'PLAYER_DISPLAY_MODE_CROPPED_FULL'],
-      ['method', 'PLAYER_DISPLAY_MODE_FULL_SCREEN'],
-    ]
-  )
+  const display = av.calls.filter((c) => c[0] === 'method' || c[0] === 'rect')
+  assert.deepEqual(display.slice(0, 2), [['method', method], ['rect', 0, 0, 1920, 1080]])
+  assert.ok(display.filter((c) => c[0] === 'method').every((c) => c[1] === method), zoomMode)
   await engine.stop()
 }
 

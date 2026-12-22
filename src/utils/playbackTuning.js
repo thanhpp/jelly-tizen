@@ -24,16 +24,7 @@ export const skipForwardSeconds = (settings) => {
 	return settings?.seekStep || 10;
 };
 
-// The players call the cropping mode fill, while the stored setting keeps the
-// name the other clients sync for it. Roku plays a synced Stretch as Fit.
-export const zoomInternalFromSetting = (value) => {
-	if (value === 'autoCrop') return 'fill';
-	if (value === 'stretch') return 'stretch';
-	return 'fit';
-};
+// Only fit and stretch exist. Any other stored or synced value reads as fit.
+export const zoomInternalFromSetting = (value) => (value === 'stretch' ? 'stretch' : 'fit');
 
-export const zoomSettingFromInternal = (value) => {
-	if (value === 'fill') return 'autoCrop';
-	if (value === 'stretch') return 'stretch';
-	return 'fit';
-};
+export const zoomSettingFromInternal = zoomInternalFromSetting;

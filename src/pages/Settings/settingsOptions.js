@@ -641,7 +641,6 @@ export const getTrickplayModeOptions = () => [
 // Roku's player always keeps the picture's shape, so it has no Stretch.
 export const getZoomModeOptions = () => [
 	{ value: 'fit', label: $L('Fit') },
-	{ value: 'autoCrop', label: $L('Zoom to Fill') },
 	{ value: 'stretch', label: $L('Stretch') }
 ];
 

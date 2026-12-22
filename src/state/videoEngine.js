@@ -18,11 +18,12 @@ import {
 import { getCurrentSession } from '../services/playback.js'
 import serverLogger from '../services/serverLogger.js'
 import { getVolumeState, setMuted as setSystemMuted } from '../services/systemVolume.js'
-import { getZoomDisplayRect, matchDecodedOrientation } from '../pages/Player/aspectRatioUtils.js'
+import { matchDecodedOrientation } from '../pages/Player/aspectRatioUtils.js'
 import { createHls } from '../pages/Player/hlsSetup.js'
 import { matchAudioTrack } from '../pages/Player/webosTrackUtils.js'
 import { panelRect, zoomWindow } from '../pages/Player/zoomWindow.js'
 import { avplaySubtitleText } from '../utils/subtitleText.js'
+import { zoomInternalFromSetting } from '../utils/playbackTuning.js'
 import { describeAvplayTracks, describeSubtitleStream } from '../pages/Player/playbackLog.js'
 
 const listeners = {}
@@ -41,7 +42,6 @@ const START_TIMEOUT_MS = 120000
 // as the backstop for a stream whose position sits still.
 const SETTLE_MS = 2000
 const RESUME_CHECK_MS = 5000
-const AVPLAY_SCREEN = { width: 1920, height: 1080 }
 
 let mode = null
 let video = null
@@ -187,8 +187,7 @@ const videoRects = () => {
   const hFull = Math.round(sw / target)
   const wide = target >= sw / sh
   const fit = wide ? { x: 0, y: Math.round((sh - hFull) / 2), w: sw, h: hFull } : { x: Math.round((sw - wFull) / 2), y: 0, w: wFull, h: sh }
-  const fill = wide ? { x: -Math.round((wFull - sw) / 2), y: 0, w: wFull, h: sh } : { x: 0, y: -Math.round((hFull - sh) / 2), w: sw, h: hFull }
-  return { sw, sh, fit, fill, decoded }
+  return { sw, sh, fit, decoded }
 }
 
 // ASS and PGS lines belong to the picture, so their canvas covers it in every zoom mode (#235).
@@ -204,7 +203,7 @@ const placeSubtitleCanvas = () => {
 const applyVideoGeometry = () => {
   if (mode !== 'video' || !video) return
   const r = videoRects()
-  const box = zoom.mode === 'stretch' ? { x: 0, y: 0, w: r.sw, h: r.sh } : zoom.mode === 'fill' ? r.fill : r.fit
+  const box = zoom.mode === 'stretch' ? { x: 0, y: 0, w: r.sw, h: r.sh } : r.fit
   const st = video.style
   st.position = 'absolute'
   st.objectFit = 'fill'
@@ -213,7 +212,7 @@ const applyVideoGeometry = () => {
   st.height = `${box.h}px`
   st.left = `${box.x}px`
   st.top = `${box.y}px`
-  contentRect = zoom.mode === 'fill' ? r.fill : r.fit
+  contentRect = r.fit
   placeSubtitleCanvas()
   emit('geometry', contentRect)
   // webOS 3 to 5 draw Stretch only when the TV is told the window, and the Xbox console player
@@ -450,23 +449,10 @@ let cueTimer = null
 
 const avStreamMs = (titleMs) => Math.max(0, titleMs - line.offset * 1000)
 
-// AVPlay shapes its letterbox from the decoded frame, so anamorphic rips come out squeezed. Fit
-// hands it a box of the shape the stream declares instead. The rect goes after the method, which
-// is what makes the scaler pick up a change mid playback.
+// The rect goes after the method, which is what makes the scaler pick up a change mid playback.
 const applyAvDisplay = () => {
   if (!tz) return
-  if (zoom.mode === 'fit' && zoom.aspect) {
-    tz.avplaySetDisplayMethod('PLAYER_DISPLAY_MODE_FULL_SCREEN')
-    tz.setDisplayWindow(getZoomDisplayRect(AVPLAY_SCREEN, zoom.aspect, 'fit'))
-    return
-  }
-  if (zoom.mode === 'fill') {
-    if (!tz.avplaySetDisplayMethod('PLAYER_DISPLAY_MODE_CROPPED_FULL')) {
-      tz.avplaySetDisplayMethod('PLAYER_DISPLAY_MODE_FULL_SCREEN')
-    }
-  } else {
-    tz.avplaySetDisplayMethod(zoom.mode === 'stretch' ? 'PLAYER_DISPLAY_MODE_FULL_SCREEN' : 'PLAYER_DISPLAY_MODE_LETTER_BOX')
-  }
+  tz.avplaySetDisplayMethod(zoom.mode === 'stretch' ? 'PLAYER_DISPLAY_MODE_FULL_SCREEN' : 'PLAYER_DISPLAY_MODE_LETTER_BOX')
   tz.setDisplayWindow({ x: 0, y: 0, width: 1920, height: 1080 })
 }
 
@@ -1087,10 +1073,10 @@ export const bufferedEnd = (at) => {
   return end + line.offset
 }
 
-// The Zoom setting's fit, fill and stretch from the stream's declared aspect: the element's box on
-// the <video> path, and AVPlay's display method. Kept for every stream that opens after.
+// The Zoom setting's fit or stretch, kept for every stream that opens after. The declared aspect
+// shapes only the <video> element's box.
 export const setZoom = (mode0, aspect) => {
-  zoom = { mode: mode0 || 'fit', aspect: aspect || null }
+  zoom = { mode: zoomInternalFromSetting(mode0), aspect: aspect || null }
   if (mode === 'avplay') applyAvDisplay()
   else applyVideoGeometry()
 }

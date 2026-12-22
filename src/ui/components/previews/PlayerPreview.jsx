@@ -157,10 +157,7 @@ export default function PlayerPreview(props) {
     const stepMs = Math.max(1, (s.seekStep || 10) * 1000)
     const step = (ms) => Math.round(ms / stepMs)
     if (s.trickPlayMode === 'full') {
-      const k = s.playerZoomMode === 'autoCrop' ? Math.max(960 / 16, 540 / 9) : Math.min(960 / 16, 540 / 9)
-      const w = s.playerZoomMode === 'stretch' ? 960 : 16 * k
-      const h = s.playerZoomMode === 'stretch' ? 540 : 9 * k
-      return { cover: { x: (960 - w) / 2, y: (540 - h) / 2, w, h, ...fakeTile(step(positionMs), w, h, true) }, tiles: [] }
+      return { cover: { x: 0, y: 0, w: 960, h: 540, ...fakeTile(step(positionMs), 960, 540, true) }, tiles: [] }
     }
     const floor = (1080 - lay().barY) / 2
     const plan = planTrickplayPreview({

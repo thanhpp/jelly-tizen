@@ -1,5 +1,6 @@
 import $L from '../services/i18n.js';
 
+import {resolutionName} from '../pages/Player/quality.js';
 import {languageName} from './languageNames';
 import {
 	audioChannelsName, audioCodecName, channelLayout, formatBitrate, getHdrType, getVideoCodec, lower, present, videoCodecName
@@ -76,13 +77,6 @@ const conversionOf = (stream, codecList, cap, reasons, encodeReasons) => {
 	}
 	const converted = (cap > 0 && stream.BitRate > cap) || reasons.some((reason) => encodeReasons.indexOf(lower(reason)) !== -1);
 	return {converted, codec: null};
-};
-
-const resolutionName = (width, height) => {
-	if (width >= 3200 || height >= 1800) return '4K';
-	if (width >= 1600 || height >= 900) return '1080p';
-	if (width >= 1200 || height >= 700) return '720p';
-	return 'SD';
 };
 
 const fpsValue = (stream) => {

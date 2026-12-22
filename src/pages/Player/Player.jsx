@@ -2274,9 +2274,9 @@ export default function Player(props) {
       my.recovery.setPaused(false)
     }
   }
-  // Fit, Zoom to Fill and Stretch in turn, kept as the Zoom setting. Roku has no Stretch.
+  // Fit and Stretch in turn, kept as the Zoom setting. Roku has no Stretch.
   function toggleZoom() {
-    const next = s.zoomMode === 'fit' ? 'fill' : s.zoomMode === 'fill' ? 'stretch' : 'fit'
+    const next = s.zoomMode === 'fit' ? 'stretch' : 'fit'
     s.zoomMode = next
     settings.set('playerZoomMode', zoomSettingFromInternal(next))
     engine.setZoom(next, my.aspect)

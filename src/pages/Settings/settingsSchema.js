@@ -5,6 +5,7 @@ import {mediaPreviewMode, mediaPreviewSettings} from '../../utils/mediaPreviewMo
 import {homeBackdropStyle, homeBackdropSettings} from '../../utils/homeBackdropStyle.js';
 import {studioRowSortBy} from '../../utils/studioRowSort.js';
 import {blurStep} from '../../utils/blurScale.js';
+import {zoomSettingFromInternal} from '../../utils/playbackTuning.js';
 import {ratingKey} from '../../utils/ratingSources.js';
 import {effectivePersonalRatingIntervals, fractionalRatings, normalizeRatingStyle} from '../../utils/personalRating.js';
 import {retrySubtitleFont, subtitleFontFailed} from '../../services/subtitleFonts.js';
@@ -938,7 +939,7 @@ export const SETTINGS_SCHEMA = [
 				rows: [
 					{kind: KIND.SECTION, id: 'mediaPlayerBehavior', label: () => $L('Media Player Behavior')},
 					{kind: KIND.TOGGLE, key: 'showDescriptionOnPause', label: () => $L('Show Description on Pause'), desc: () => $L('Dim video and show overview text while paused'), icon: 'pause_circle_outline'},
-					{kind: KIND.OPTION, key: 'playerZoomMode', label: () => $L('Player Zoom Mode'), desc: () => $L("How video is scaled to the screen. Zoom to Fill enlarges the picture until it fills the screen and cuts off the edges. It doesn't detect black bars."), options: getZoomModeOptions, fallback: () => $L('Fit'), icon: 'zoom_out_map'},
+					{kind: KIND.OPTION, key: 'playerZoomMode', label: () => $L('Player Zoom Mode'), desc: () => $L('How video is scaled to the screen.'), options: getZoomModeOptions, value: (ctx) => zoomSettingFromInternal(ctx.settings.playerZoomMode), fallback: () => $L('Fit'), icon: 'zoom_out_map'},
 					{kind: KIND.NAV, id: 'progressBarTime', label: () => $L('Progress Bar Time'), desc: () => $L('Choose which time labels appear around the playback progress bar.'), icon: 'timer_outlined', action: (ctx) => ctx.actions.openScreen('playback', 'playbackTime', 'setting-progressBarTime')},
 					{kind: KIND.OPTION, key: 'resumeSubtractDuration', label: () => $L('Resume Rewind'), desc: () => $L('When resuming playback (from Continue Watching or a media item page), how many seconds should be rewound?'), options: getResumeRewindOptions, fallback: () => $L('Disabled'), icon: 'replay', padded: true},
 					{kind: KIND.SLIDER, key: 'unpauseRewind', label: () => $L('Unpause Rewind'), desc: () => $L('When resuming playback after pressing the pause button, how many seconds should be rewound?'), min: 0, max: 30, step: 5, format: (v) => (v === 0 ? $L('Off') : `${v}s`), icon: 'replay_circle_filled'},

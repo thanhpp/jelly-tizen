@@ -29,7 +29,7 @@ Run all three before deploying or committing a release:
 - **Port conflict hazard**: do not run `sdb` daemon alongside `apps2samsung-cli`; `sdb` contends on TV port `26101` and stalls installs at ~55%.
 - **Install stall hazard**: `apps2samsung-cli install` can stall in progress output after the TV finishes installing; confirm with `apps2samsung-cli installed --tv <ip>` (`installState=3`) and run `launch` separately.
 - **Preserve TV login & settings on updates**: use in-place `apps2samsung-cli install <signed> --tv <ip> -y` without `uninstall`, `--remove-first`, or `--allow-remove` (removing the app wipes Tizen `localStorage`).
-- Keep Jellyfin API keys host-only; never bake credentials or API keys into `.wgt` or git.
+- Keep Jellyfin server URLs, credentials, and API keys host-only; never commit them to git (including docs or benchmark reports) or bake them into `.wgt`.
 
 ## Testing Policy
 

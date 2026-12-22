@@ -1,5 +1,3 @@
-import './polyfills.js'
-import './fetchFix.js'
 import { Config, ElementNode, activeElement, createRenderer, loadFonts, registerDefaultShaders } from '@solidtv/solid'
 import { WebGlRenderer, SdfTextRenderer } from '@solidtv/renderer/webgl'
 import { CanvasTextRenderer } from '@solidtv/renderer/canvas'
@@ -11,7 +9,6 @@ import { loadSettings } from './state/settings.js'
 import { loadSavedThemes } from './ui/theme.js'
 import { paceArrowKeys, registerKeys } from './utils/keys.js'
 import { isTizen } from './platform.js'
-import { legacy } from './ui/tier.js'
 import { measureFonts, onThemeFonts } from './ui/text.js'
 import { getActivePage } from './state/pages.js'
 import { getStore } from './state/store.js'
@@ -147,24 +144,9 @@ const boot = async () => {
     // ui/text.js (cssShift, normalShift) assumes. The renderer's default centers the glyphs instead.
     textBaselineMode: 'linebox',
     boundsMargin: 300,
-    // Chrome 38 has no createImageBitmap, so images decode on the main thread there. Tizen 4 to 6.5
-    // run the ES5 bundle too, and their image worker can't read the app's own files.
-    numImageWorkers: legacy ? 0 : 1,
+    numImageWorkers: 1,
     createImageBitmapSupport: knownBitmapSupport(),
-    // On webOS 3, textures piling up to 120 MB had webOS reload the app. Past 59 MiB the textures no
-    // node holds go when the app idles, and past 90 MiB anything off screen goes at once
-    // (scripts/patch-renderer.mjs, "keep held textures"). It isn't strict, since a refused upload
-    // stays blank. Newer engines get more room, but a 200 MB limit let low-memory Tizen sets keep
-    // 90 MB of pictures nothing showed, so past 100 MB the unheld ones go when the app idles.
-    textureMemory: legacy
-      ? {
-          criticalThreshold: 90 * 1024 * 1024,
-          targetThresholdLevel: 0.66,
-          cleanupInterval: 4000,
-          baselineMemoryAllocation: 20 * 1024 * 1024,
-          doNotExceedCriticalThreshold: false,
-        }
-      : { criticalThreshold: 150e6, targetThresholdLevel: 0.667, cleanupInterval: 5000, baselineMemoryAllocation: 25e6 },
+    textureMemory: { criticalThreshold: 150e6, targetThresholdLevel: 0.667, cleanupInterval: 5000, baselineMemoryAllocation: 25e6 },
   }
   const { renderer, render } = createRenderer(undefined, 'app')
   if (Config.rendererOptions.createImageBitmapSupport === 'auto') keepBitmapSupport(renderer.stage.txManager)

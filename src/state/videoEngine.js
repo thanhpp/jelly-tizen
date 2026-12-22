@@ -554,6 +554,7 @@ const applyPendingTracks = () => {
       emit('subFallback', p.subStream)
     }
   }
+  if (pendingTracks === p && p.audioApplied && (p.subApplied || !p.subStream)) pendingTracks = null
 }
 
 const avError = (type) => {
@@ -624,7 +625,13 @@ const openAvplay = async (o) => {
   }
   tz.avplayOpen(url)
   applyAvDisplay()
-  const buffering = tz.avplaySetBufferingParams({ bitrate: source.Bitrate, initialSeconds: isTranscode || isHls ? 6 : 4 })
+  const isHighBitrate = (source.Bitrate || 0) > 20000000
+  const buffering = tz.avplaySetBufferingParams({
+    bitrate: source.Bitrate,
+    initialSeconds: isTranscode || isHls ? 6 : 4,
+    resumeSeconds: isTranscode || isHls ? 6 : isHighBitrate ? 5 : 4,
+    timeoutSeconds: isTranscode || isHls ? 15 : 12,
+  })
   serverLogger.playback('Playback: opening the stream', { playMethod: o.playMethod, hls: isHls, buffering })
   // AVPlay turns some transcode endpoints away with the system User-Agent.
   // shortcut: the wrapper swallows its own errors, so a USERAGENT retry for old firmware can't run

@@ -303,7 +303,7 @@ globalThis.__platform = 'tizen'
   await engine.stop()
 }
 
-// Tizen: a seek AVPlay never answers is given up on after 10 s, so the seek and the pause queued behind it still go out.
+// Tizen: a seek AVPlay never answers is given up on after 18 s, so the seek and the pause queued behind it still go out.
 {
   const av = makeAvplay()
   globalThis.webapis = { avplay: av }
@@ -313,7 +313,7 @@ globalThis.__platform = 'tizen'
   av.seekTo = (ms) => av.calls.push(['seek', ms, 'unanswered'])
   const realSet = globalThis.setTimeout
   let giveUp = null
-  globalThis.setTimeout = (fn, ms, ...rest) => (ms === 10000 ? (giveUp = fn) : realSet(fn, ms, ...rest))
+  globalThis.setTimeout = (fn, ms, ...rest) => (ms === 18000 ? (giveUp = fn) : realSet(fn, ms, ...rest))
   const first = engine.seek(620)
   globalThis.setTimeout = realSet
   av.seekTo = answering

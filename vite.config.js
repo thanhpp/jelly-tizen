@@ -1,15 +1,52 @@
 import { defineConfig } from 'vite'
 import solid from 'vite-plugin-solid'
-import legacy from '@vitejs/plugin-legacy'
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
-import { eagerParens } from './scripts/eagerParens.mjs'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { resolve } from 'node:path'
 
-// The bundle is for Chrome 98 and up (Tizen 7+). TV apps load from file://, where Chrome refuses
-// module scripts, so the build emits SystemJS chunks.
+// Tizen TV apps load from file://, where Chromium blocks ES module scripts, so the build emits
+// native SystemJS chunks via Rolldown and bundles SystemJS's minimal loader (s.min.js).
 const platform = process.env.PLATFORM || 'tizen'
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
 const src = (p) => resolve(import.meta.dirname, 'src', p)
+const require = createRequire(import.meta.url)
+const systemJsSource = () => readFileSync(require.resolve('systemjs/dist/s.min.js'), 'utf8')
+
+const tizenSystemJs = () => {
+  let babel
+  let dynamicImport
+  let modulesSystemJs
+  return {
+    name: 'tizen-systemjs',
+    apply: 'build',
+    async renderChunk(code) {
+      babel ??= await import('@babel/core')
+      dynamicImport ??= (await import('@babel/plugin-transform-dynamic-import')).default
+      modulesSystemJs ??= (await import('@babel/plugin-transform-modules-systemjs')).default
+      const result = await babel.transformAsync(code, {
+        babelrc: false,
+        configFile: false,
+        compact: false,
+        sourceMaps: false,
+        comments: false,
+        plugins: [dynamicImport, modulesSystemJs],
+      })
+      return result ? { code: result.code, map: null } : null
+    },
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'assets/system.min.js', source: systemJsSource() })
+    },
+    transformIndexHtml(html) {
+      const entryMatch = html.match(/<script\b[^>]*\btype="module"[^>]*\bsrc="([^"]+)"[^>]*><\/script>/)
+      if (!entryMatch) return html
+      const entrySrc = entryMatch[1]
+      const scripts =
+        `    <script src="./assets/system.min.js"></script>\n` +
+        `    <script id="tizen-entry" data-src="${entrySrc}">System.import(document.getElementById('tizen-entry').getAttribute('data-src'))</script>\n`
+      return html.replace(entryMatch[0], '').replace('</body>', `${scripts}  </body>`)
+    },
+  }
+}
 
 const shared = {
   base: './',
@@ -40,47 +77,23 @@ const shared = {
 // JSX compiles to @solidtv/solid's universal renderer, not the DOM one.
 const solidPlugin = solid({ solid: { moduleName: '@solidtv/solid', generate: 'universal', builtIns: [] } })
 
-const rewriteScripts = (name, rewrite) => ({
-  name,
-  apply: 'build',
-  async writeBundle(options) {
-    const dir = join(options.dir, 'assets')
-    for (const f of readdirSync(dir).filter((n) => n.endsWith('.js'))) {
-      const file = join(dir, f)
-      writeFileSync(file, await rewrite(readFileSync(file, 'utf8')))
-    }
-  },
-})
-
-const eagerOutput = rewriteScripts('eager-output', eagerParens)
-
 // Everything index.jsx imports statically goes in one chunk, so launch reads one file and the rest
 // waits until something opens it. Splitting it by size makes chunks that import each other, and the
 // app never boots.
 const bootChunk = { codeSplitting: { groups: [{ name: 'boot', tags: ['$initial'] }] } }
 
 const modernBuild = {
-  // chrome98 keeps class fields native. Below it oxc turns every field into a defineProperty
-  // helper call, and the renderer's nodes would make tens of thousands of those per key press.
-  // The output has no syntax newer than Chrome 94 (Tizen 7).
-  target: 'chrome98',
+  target: 'chrome120',
   minify: process.env.NOMIN ? false : 'oxc',
-  modulePreload: { polyfill: false },
+  modulePreload: false,
   outDir: `dist/${platform}`,
   assetsInlineLimit: 0,
   chunkSizeWarningLimit: 4000,
 }
 
-// Samsung TVs keep no compiled code between launches, so a single script would be compiled whole
-// every time.
 const modernTvConfig = {
   ...shared,
-  plugins: [
-    solidPlugin,
-    // The plugin's own modernTargets would bring back the class field helpers.
-    legacy({ targets: ['chrome >= 98'], modernTargets: ['chrome >= 98'], renderModernChunks: false, polyfills: false }),
-    eagerOutput,
-  ],
+  plugins: [solidPlugin, tizenSystemJs()],
   build: { ...modernBuild, rolldownOptions: { output: bootChunk } },
 }
 

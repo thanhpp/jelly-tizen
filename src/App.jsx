@@ -43,8 +43,6 @@ import { afterHomeReady } from './utils/homeReady.js'
 import { isKidsMode } from './utils/kidsMode.js'
 import * as remoteControl from './services/remoteControl.js'
 import { offerRemoteSearch } from './pages/Search/remoteSearch.js'
-import { startPointer } from './app/pointer.js'
-import PointerRing from './ui/components/PointerRing.jsx'
 import { detailSettingsStyle } from './state/themeTrees.js'
 
 // Home's first frame needs none of these, and they were a quarter of the code a TV compiled before it.
@@ -54,7 +52,7 @@ const AccountMenu = lazy(() => import('./ui/components/shell/AccountMenu.jsx'))
 const AvatarPicker = lazy(() => import('./ui/components/shell/AvatarPicker.jsx'))
 const ServerMessages = lazy(() => import('./ui/components/shell/ServerMessages.jsx'))
 const Screensaver = lazy(() => import('./ui/components/shell/Screensaver.jsx'))
-const PRELOADS = [Details, DetailModals, AccountMenu, ShuffleOverlay, ServerMessages, AvatarPicker, Screensaver]
+const PRELOADS = [Details, DetailModals]
 
 if (import.meta.env.VITE_LAB) import('./ui/components/shell/lab/Lab.jsx')
 
@@ -399,7 +397,6 @@ const Shell = (props) => {
   onMount(() => {
     onAchievementsChange(onAchievements)
     window.addEventListener('keydown', onKey, true)
-    onCleanup(startPointer())
     afterHomeReady().then(() => preloadNext())
     startIdle()
     startConnection()
@@ -565,7 +562,6 @@ const Shell = (props) => {
       <NotificationToast lane="remoteNote" note={notes().remoteNote} onNoteDone={app.onNoteDone} />
       <NotificationToast lane="badgeNote" note={notes().badgeNote} onNoteDone={app.onNoteDone} />
       <NotificationToast lane="chatNote" note={notes().chatNote} onNoteDone={app.onNoteDone} />
-      <PointerRing />
       <view>
         <Show when={shell.saver || saverBuilt()}>
           <Screensaver visible={shell.saver} />

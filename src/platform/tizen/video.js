@@ -441,7 +441,7 @@ export const avplayRestore = (url, resumeMs = 0) => {
 // Opening AVPlay on a transcode playlist the server hasn't written yet fails the whole
 // pipeline, so this polls until it's there. Resolves false on a timeout and never rejects.
 export const waitForHlsManifest = (url, options = {}) => {
-	const intervalMs = options.intervalMs || 500;
+	const intervalMs = options.intervalMs || 200;
 	const timeoutMs = options.timeoutMs || 15000;
 
 	const fetchText = (target) => new Promise((resolve) => {
@@ -592,6 +592,10 @@ const runSeek = (timeMs, settlers) => {
 	const epoch = seekEpoch;
 	let attempts = 0;
 
+	if (seekSafetyTimer) {
+		clearTimeout(seekSafetyTimer);
+		seekSafetyTimer = null;
+	}
 	seekInFlight = true;
 	activeSeekSettlers = settlers;
 	expectPlayingAfterSeek = avplayGetState() === 'PLAYING'; // eslint-disable-line no-use-before-define
@@ -644,7 +648,7 @@ const runSeek = (timeMs, settlers) => {
 			serverLogger.playback('Playback: AVPlay never answered a seek', {target});
 			settle(false, new Error('AVPlay never answered the seek'));
 			finishSeek();
-		}, 10000);
+		}, 18000);
 		webapis.avplay.seekTo(target, () => {
 			if (answered || epoch !== seekEpoch) return;
 			answered = true;
@@ -657,13 +661,14 @@ const runSeek = (timeMs, settlers) => {
 			if (seekSafetyTimer) clearTimeout(seekSafetyTimer);
 			seekSafetyTimer = setTimeout(() => {
 				seekSafetyTimer = null;
+				if (seekInFlight || epoch !== seekEpoch) return;
 				try {
 					const s = webapis.avplay.getState();
 					if (expectPlayingAfterSeek && (s === 'READY' || s === 'PAUSED')) {
 						rawPlay();
 					}
 				} catch (e) { /* ignore */ }
-			}, 250);
+			}, 120);
 			settle(true);
 			finishSeek();
 		}, (err) => {

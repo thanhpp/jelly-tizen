@@ -11,7 +11,6 @@ const octopus = (f) => [mod('libass-wasm', 'dist', 'js', f), f]
 
 const ASSETS = [
   octopus('subtitles-octopus-worker.js'),
-  octopus('subtitles-octopus-worker-legacy.js'),
   octopus('subtitles-octopus-worker.wasm'),
   [join(root, 'public', 'fonts', 'Roboto-Regular.ttf'), 'ass-fallback-font.ttf'],
 ]

@@ -28,10 +28,9 @@ const supportsWasmBlend = () => {
 };
 
 const ENGINE = 'subtitles-octopus-worker.js';
-const LEGACY_ENGINE = 'subtitles-octopus-worker-legacy.js';
 const FALLBACK_FONT = 'ass-fallback-font.ttf';
 
-export const engine = () => ({workerUrl: ENGINE, legacyWorkerUrl: LEGACY_ENGINE, fallbackFont: FALLBACK_FONT});
+export const engine = () => ({workerUrl: ENGINE, fallbackFont: FALLBACK_FONT});
 
 const createRenderer = async (options, onError) => {
 	try {

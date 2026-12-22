@@ -29,7 +29,10 @@ const LANGUAGE_MAP = {
 	dutch: 'nld',
 	nl: 'nld',
 	nld: 'nld',
-	dut: 'nld'
+	dut: 'nld',
+	vietnamese: 'vie',
+	vi: 'vie',
+	vie: 'vie'
 };
 
 export const toSubtitleLanguage = (...languages) => {

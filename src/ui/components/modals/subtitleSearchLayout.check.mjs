@@ -43,4 +43,21 @@ assert.deepEqual(wrap('aa bb cc', 30, 10, 'regular', measure), ['aa bb', 'cc'])
 assert.equal(revealScroll(0, { y: 900, h: 82 }, 926, 3000), 56)
 assert.equal(revealScroll(500, { y: 100, h: 82 }, 926, 3000), 100)
 assert.equal(revealScroll(40, { y: 100, h: 82 }, 926, 800), 0)
+
+// Language selector adds a gap below it and focusables preserve explicit item indexes.
+const withLang = layoutSubtitleSearch('details', [
+  { kind: 'language', name: 'Language: Vietnamese', info: '◀ ▶ · OK' },
+  { kind: 'result', index: 0, name: 'Release.SRT', info: 'VIE' },
+], labels, measure)
+assert.equal(withLang.rows[0].kind, 'language')
+assert.equal(withLang.rows[1].y, withLang.rows[0].y + withLang.rows[0].h + 12)
+assert.equal(withLang.focusables[0].kind, 'language')
+assert.equal(withLang.focusables[1].index, 0)
+
+const picker = layoutSubtitleSearch('player', [
+  { kind: 'langOption', index: 0, name: 'Vietnamese', flags: ['Selected'] },
+], labels, measure)
+assert.equal(picker.focusables[0].kind, 'langOption')
+assert.equal(picker.focusables[0].index, 0)
+assert.equal(picker.rows[0].flags[0].text, 'SELECTED')
 console.log('subtitleSearchLayout ok')

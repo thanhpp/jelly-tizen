@@ -19,7 +19,7 @@ const zoomLabel = (zoomMode) => {
 }
 
 // f: isPaused, isLive, liveRewind, atLive, hasNextTrack, nextEpisode, audioCount, subtitleCount, chapterCount,
-// canDownload, subtitleOn, hasCast, selectedQuality, zoomMode, sleepOn, canBrowseEpisodes, canQueue, isFavorite,
+// canDownload, subtitleOn, hasCast, selectedQuality, zoomMode, playbackRate, sleepOn, canBrowseEpisodes, canQueue, isFavorite,
 // canFavorite, recordable, recordMark.
 export const osdButtons = (f, s) => {
   const top = []
@@ -51,6 +51,7 @@ export const osdButtons = (f, s) => {
     : []
   const audio = f.audioCount > 1 ? [{ id: 'audio', icon: 'osd_Audio', label: $L('Audio'), action: 'audio' }] : []
   const zoom = { id: 'zoom', icon: 'osd_Zoom', label: $L('Zoom').concat(` (${zoomLabel(f.zoomMode)})`), action: 'zoom', active: f.zoomMode !== 'fit' }
+  const speed = { id: 'speed', icon: 'speed_rounded', label: $L('Speed').concat(` (${f.playbackRate || 1}x)`), action: 'speed', active: (f.playbackRate || 1) !== 1 }
   const sleep = { id: 'sleep', icon: 'osd_Sleep', label: $L('Sleep timer'), action: 'sleep', active: !!f.sleepOn }
   const info = { id: 'info', icon: 'osd_Info', label: $L('Playback Information'), action: 'info' }
   let bottom
@@ -107,6 +108,7 @@ export const osdButtons = (f, s) => {
         { id: 'castAndCrew', icon: 'osd_Cast', label: $L('Cast & Crew'), action: 'cast', disabled: !f.hasCast },
         { id: 'quality', icon: 'osd_Quality', label: $L('Playback Quality'), action: 'quality', active: f.selectedQuality != null },
         zoom,
+        speed,
         sleep,
         info,
       ],

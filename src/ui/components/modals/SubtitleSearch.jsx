@@ -7,14 +7,16 @@ import { hex } from '../../color.js'
 import { cssShift, fontFor, normalShift, uiFont } from '../../text.js'
 import { textWidth } from '../details/measure.js'
 import { api as defaultApi } from '../../../services/jellyfinApi.js'
-import { mapRemoteSubtitleOptions, remoteSubtitleDownloadError, remoteSubtitleSearchError, searchRemoteSubtitlesIn } from './remoteSubtitleUtils.js'
+import * as settings from '../../../state/settings.js'
+import { getSubtitleLanguageOptions } from '../../../pages/Settings/settingsOptions.js'
+import { mapRemoteSubtitleOptions, remoteSubtitleDownloadError, remoteSubtitleSearchError, searchRemoteSubtitlesIn, toSubtitleLanguage } from './remoteSubtitleUtils.js'
 import { layoutSubtitleSearch, PANEL, revealScroll } from './subtitleSearchLayout.js'
 
-// The Download Subtitles modal, shared by Details and the player: it searches the server's
-// subtitle providers (OpenSubtitles) in the given languages, lists the results, and hands the
+// The Edit Subtitles modal, shared by Details and the player: it searches the server's
+// remote subtitle providers for one selected language, lists the results, and hands the
 // picked one to the holder to download. It searches as it mounts, so mount it to open it.
-// Props: `variant` ('details' or 'player'), `itemId`, `languages` (from remoteSubtitleUtils'
-// subtitleDownloadLanguages), `api` (the item's server, the active one by default).
+// Props: `variant` ('details' or 'player'), `itemId`, `mediaSourceId`, `language` or
+// `languages` (initial language, defaults to subtitleSearchLanguage / 'vie'), `api`.
 // The holder implements
 //   onRemoteSubtitlePick(result): downloads `result.id` (pollForSubtitleAppearance waits for the
 //     track), applies it and closes. It resolves to an error message to show instead, or throws.
@@ -26,6 +28,17 @@ const SLIDE = { duration: 300, easing: 'ease' }
 export default function SubtitleSearch(props) {
   // It fades in and rises 30px as it opens.
   const on = appear()
+  const rawOptions = getSubtitleLanguageOptions().filter((o) => o.value)
+  const languageOptions = rawOptions.some((o) => o.value === 'vie')
+    ? rawOptions
+    : [...rawOptions, { value: 'vie', label: $L('Vietnamese') }]
+  const initialLang = toSubtitleLanguage(
+    props.language || (props.languages && props.languages[0]) || settings.get('subtitleSearchLanguage') || 'vie'
+  )
+  const foundIdx = languageOptions.findIndex((o) => o.value === initialLang)
+  const vieIdx = languageOptions.findIndex((o) => o.value === 'vie')
+  const [langIdx, setLangIdx] = createSignal(foundIdx >= 0 ? foundIdx : (vieIdx >= 0 ? vieIdx : 0))
+  const [pickerOpen, setPickerOpen] = createSignal(false)
   const [phase, setPhase] = createSignal('searching')
   const [error, setError] = createSignal('')
   const [results, setResults] = createSignal([])
@@ -34,32 +47,57 @@ export default function SubtitleSearch(props) {
   const [cur, setCur] = createSignal(-1)
   const [scroll, setScroll] = createSignal(0)
   let alive = true
+  let searchReq = 0
   onCleanup(() => (alive = false))
   const api = props.api || defaultApi
   const variant = () => props.variant || 'details'
+  const currentLanguage = () => languageOptions[langIdx()] || languageOptions[0]
 
-  searchRemoteSubtitlesIn(api, props.itemId, props.languages && props.languages.length ? props.languages : ['eng'], props.mediaSourceId)
-    .then((found) => {
-      if (!alive) return
-      setResults(mapRemoteSubtitleOptions(found))
-      setPhase('')
-      setCur(-1)
-    })
-    .catch((err) => {
-      if (!alive) return
-      setError(remoteSubtitleSearchError(err))
-      setPhase('')
-    })
+  const runSearch = (langCode) => {
+    const req = ++searchReq
+    setPhase('searching')
+    setError('')
+    setResults([])
+    setScroll(0)
+    searchRemoteSubtitlesIn(api, props.itemId, [langCode], props.mediaSourceId)
+      .then((found) => {
+        if (!alive || req !== searchReq) return
+        setResults(mapRemoteSubtitleOptions(found))
+        setPhase('')
+        setCur((prev) => (prev === 0 && !pickerOpen() ? 0 : -1))
+      })
+      .catch((err) => {
+        if (!alive || req !== searchReq) return
+        setError(remoteSubtitleSearchError(err))
+        setPhase('')
+      })
+  }
+
+  runSearch(currentLanguage().value)
 
   const statusRows = () => {
-    if (phase() === 'searching') return [{ kind: 'status', name: $L('Searching...') }]
-    if (phase() === 'downloading') return [{ kind: 'status', name: $L('Downloading subtitle…') }]
-    if (error()) return [{ kind: 'status', name: error() }]
-    if (!results().length) return [{ kind: 'status', name: $L('No remote subtitles found') }]
-    return results().map((r) => ({ kind: 'result', name: r.name || $L('Subtitle'), info: r.info, flags: r.flags }))
+    if (pickerOpen()) {
+      return languageOptions.map((opt, i) => ({
+        kind: 'langOption',
+        index: i,
+        name: opt.label,
+        flags: i === langIdx() ? [$L('Selected')] : [],
+      }))
+    }
+    const rows = [{
+      kind: 'language',
+      name: `${$L('Language')}: ${currentLanguage().label}`,
+      info: '◀ ▶ · OK',
+    }]
+    if (phase() === 'searching') return rows.concat([{ kind: 'status', name: $L('Searching...') }])
+    if (phase() === 'downloading') return rows.concat([{ kind: 'status', name: $L('Downloading subtitle…') }])
+    if (error()) return rows.concat([{ kind: 'status', name: error() }])
+    if (!results().length) return rows.concat([{ kind: 'status', name: $L('No remote subtitles found') }])
+    return rows.concat(results().map((r, i) => ({ kind: 'result', index: i, name: r.name || $L('Subtitle'), info: r.info, flags: r.flags })))
   }
   const laid = createMemo(() => {
-    const L = layoutSubtitleSearch(variant(), statusRows(), { cancel: $L('Cancel'), footer: $L('Press BACK to close') }, textWidth)
+    const footer = pickerOpen() ? $L('Press BACK to return') : $L('Press BACK to close')
+    const L = layoutSubtitleSearch(variant(), statusRows(), { cancel: $L('Cancel'), footer }, textWidth)
     L.rows.forEach((r) => {
       r.nameFont = fontFor(r.name, 'bold')
       r.infoFont = fontFor(r.info)
@@ -79,6 +117,39 @@ export default function SubtitleSearch(props) {
   const cancelOn = () => Boolean(laid().cancel) && cur() === laid().cancel.idx
   const cancelY = () => (laid().cancel ? laid().cancel.y : 0)
 
+  const selectLanguage = (nextIdx, closePicker = false) => {
+    if (phase() === 'downloading') return false
+    const wrapped = ((nextIdx % languageOptions.length) + languageOptions.length) % languageOptions.length
+    const nextLang = languageOptions[wrapped].value
+    setLangIdx(wrapped)
+    settings.set('subtitleSearchLanguage', nextLang)
+    if (closePicker) setPickerOpen(false)
+    setCur(0)
+    setScroll(0)
+    runSearch(nextLang)
+    return true
+  }
+  const stepLanguage = (d) => {
+    if (pickerOpen() || phase() === 'downloading') return true
+    const f = laid().focusables[cur()]
+    if (!f || f.kind !== 'language' || languageOptions.length <= 1) return true
+    selectLanguage(langIdx() + d, false)
+    return true
+  }
+  const openPicker = () => {
+    if (phase() === 'downloading') return true
+    setPickerOpen(true)
+    const idx = langIdx()
+    setCur(idx)
+    setScroll(revealScroll(0, laid().focusables[idx], laid().h, laid().contentH))
+    return true
+  }
+  const closePicker = () => {
+    setPickerOpen(false)
+    setCur(0)
+    setScroll(0)
+    return true
+  }
   const pick = async (i) => {
     const result = results()[i]
     if (!result || phase()) return
@@ -121,6 +192,10 @@ export default function SubtitleSearch(props) {
     if (props.onSubtitleSearchClose) props.onSubtitleSearchClose()
     return true
   }
+  const back = () => {
+    if (pickerOpen()) return closePicker()
+    return close()
+  }
   return (
     <view
       ref={props.ref}
@@ -130,14 +205,21 @@ export default function SubtitleSearch(props) {
       transition={{ alpha: FADE }}
       onUp={() => move(-1)}
       onDown={() => move(1)}
+      onLeft={() => stepLanguage(-1)}
+      onRight={() => stepLanguage(1)}
       onEnter={() => {
         const f = laid().focusables[cur()]
         if (!f) return true
-        if (f.kind === 'cancel') return close()
-        if (f.kind === 'result') pick(cur())
+        if (f.kind === 'cancel') return back()
+        if (f.kind === 'language') return openPicker()
+        if (f.kind === 'langOption') {
+          selectLanguage(f.index, true)
+          return true
+        }
+        if (f.kind === 'result') pick(f.index)
         return true
       }}
-      onBack={close}
+      onBack={back}
       onKeyPress={() => true}
     >
       <view width={1920} height={1080} color="#000000f2" />
@@ -147,7 +229,7 @@ export default function SubtitleSearch(props) {
         <view width={662} height={laid().h} clipping>
           <view y={-scroll()} width={662} height={laid().contentH}>
             <text fontFamily={uiFont('bold')} fontSize={30} x={37} y={laid().titleY + cssShift(30)} lineHeight={33} color={theme().onSurface}>
-              {$L('Download Subtitles')}
+              {$L('Edit Subtitles')}
             </text>
             <view x={1} y={laid().ruleY} width={660} height={1} color={look().rule} />
             <view>

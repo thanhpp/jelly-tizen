@@ -63,6 +63,7 @@ export const defaultSettings = {
 	// Languages a subtitle download searches. Empty searches the one the
 	// player guesses. Kept on this device, not synced.
 	subtitleDownloadLanguages: [],
+	subtitleSearchLanguage: 'vie',
 	preferSdhSubtitles: false,
 	preferTextSubtitles: true,
 	preferExternalSubtitles: false,

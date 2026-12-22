@@ -1,4 +1,4 @@
-// Where everything in the Download Subtitles modal sits, in panel coordinates, for its two looks:
+// Where everything in the Edit Subtitles modal sits, in panel coordinates, for its two looks:
 // Details' framed rows with a padding, border and indent, and the player's flat rows and footer.
 // `measure(text, size, weight, spacing)` gives widths. Text tops are line box tops, so the drawing
 // shifts each line for its size.
@@ -31,7 +31,9 @@ export const wrap = (text, w, size, weight, measure) => {
   return lines
 }
 
-// rows: [{ kind: 'status', name } | { kind: 'result', name, info, flags }]
+const LANG_GAP = 12
+
+// rows: [{ kind: 'language' | 'langOption' | 'status' | 'result', name, info?, flags?, index? }]
 export const layoutSubtitleSearch = (variant, rows, labels, measure) => {
   const L = LOOKS[variant] || LOOKS.details
   const textW = PANEL.inner - 2 * L.border - 2 * L.padX
@@ -75,8 +77,11 @@ export const layoutSubtitleSearch = (variant, rows, labels, measure) => {
     }
     row.h = 2 * L.border + 2 * L.padY + h
     out.rows.push(row)
-    out.focusables.push({ y: top, h: row.h, kind: r.kind })
+    const focusable = { y: top, h: row.h, kind: r.kind }
+    if (r.index !== undefined) focusable.index = r.index
+    out.focusables.push(focusable)
     y += row.h
+    if (r.kind === 'language') y += LANG_GAP
   })
   if (L.cancel) {
     y += 8

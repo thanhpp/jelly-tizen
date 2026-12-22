@@ -72,6 +72,7 @@ let lastError = null
 let pendingAudio = null
 let screenOn = false
 let zoom = { mode: 'fit', aspect: null }
+let playbackRate = 1
 let timers = []
 // A stream opened for a group that hasn't started yet: it loads and stops on its first frame until
 // play(). Tizen keeps what play has to do once it comes.
@@ -459,7 +460,13 @@ const applyAvDisplay = () => {
     tz.setDisplayWindow(getZoomDisplayRect(AVPLAY_SCREEN, zoom.aspect, 'fit'))
     return
   }
-  tz.avplaySetDisplayMethod(zoom.mode === 'stretch' ? 'PLAYER_DISPLAY_MODE_FULL_SCREEN' : zoom.mode === 'fill' ? 'PLAYER_DISPLAY_MODE_CROPPED_FULL' : 'PLAYER_DISPLAY_MODE_LETTER_BOX')
+  if (zoom.mode === 'fill') {
+    if (!tz.avplaySetDisplayMethod('PLAYER_DISPLAY_MODE_CROPPED_FULL')) {
+      tz.avplaySetDisplayMethod('PLAYER_DISPLAY_MODE_FULL_SCREEN')
+    }
+  } else {
+    tz.avplaySetDisplayMethod(zoom.mode === 'stretch' ? 'PLAYER_DISPLAY_MODE_FULL_SCREEN' : 'PLAYER_DISPLAY_MODE_LETTER_BOX')
+  }
   tz.setDisplayWindow({ x: 0, y: 0, width: 1920, height: 1080 })
 }
 
@@ -637,7 +644,7 @@ const openAvplay = async (o) => {
     const ph = caps.screenHeight || 2160
     tz.avplaySetStreamingProperty(
       'ADAPTIVE_INFO',
-      `FIXED_MAX_RESOLUTION=${srcW > 0 ? Math.min(srcW, pw) : pw}x${srcH > 0 ? Math.min(srcH, ph) : ph}|STARTBITRATE=HIGHEST|SKIPBITRATE=LOWEST`
+      `FIXED_MAX_RESOLUTION=${srcW > 0 ? Math.min(srcW, pw) : pw}X${srcH > 0 ? Math.min(srcH, ph) : ph}|STARTBITRATE=HIGHEST|SKIPBITRATE=LOWEST`
     )
   }
   // The start goes in while IDLE, where it's taken reliably. A fresh HLS transcode refuses seeks
@@ -824,6 +831,7 @@ export const open = async (opts) => {
       .catch(() => {})
   }
   seekWatch = null
+  playbackRate = 1
   holding = !!opts.hold
   heldPlay = null
   ended = false
@@ -1080,6 +1088,21 @@ export const setZoom = (mode0, aspect) => {
   else applyVideoGeometry()
 }
 
+export const getPlaybackRate = () => playbackRate
+
+export const setPlaybackRate = (rate) => {
+  const next = Number.isFinite(rate) && rate > 0 ? rate : 1
+  if (mode === 'avplay') {
+    if (!tz || !avReady || !tz.avplaySetSpeed(next)) return false
+    playbackRate = next
+    return true
+  }
+  if (!video) return false
+  video.playbackRate = next
+  playbackRate = next
+  return true
+}
+
 // Switches the audio to a stream index in the player itself, without the server. True when it took.
 // The caller checks the play method and whether the set decodes the track.
 export const switchAudio = (index, streams) => {
@@ -1196,6 +1219,7 @@ export const setMuted = (onNow) => {
 export const release = () => {
   gen++
   clearTimers()
+  playbackRate = 1
   if (mode === 'avplay' && tz) tz.cleanupAVPlay()
 }
 
@@ -1204,6 +1228,7 @@ export const stop = async () => {
   clearTimers()
   dropPlayOnSeeked()
   seekWatch = null
+  playbackRate = 1
   clearTimeout(cueTimer)
   startTimer = null
   pendingAudio = null

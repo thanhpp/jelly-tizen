@@ -14,7 +14,7 @@ import OverflowMenu from './OverflowMenu.jsx'
 import Keyboard from '../Keyboard.jsx'
 import { OverNav } from '../../layers.jsx'
 import { openNativeInput, usesNativeKeyboard } from '../account/nativeInput.js'
-import { pollForSubtitleAppearance, remoteSubtitleNotAppearedMessage, subtitleDownloadLanguages, toSubtitleLanguage } from './remoteSubtitleUtils.js'
+import { pollForSubtitleAppearance, remoteSubtitleNotAppearedMessage, toSubtitleLanguage } from './remoteSubtitleUtils.js'
 import { itemMenuActions, MEDIA_TYPES } from './itemMenuActions.js'
 import { api, getServerType, getServerUrl, getUserId } from '../../../services/jellyfinApi.js'
 import * as seerrApi from '../../../services/seerrApi.js'
@@ -411,7 +411,7 @@ export default function DetailModals(props) {
               selected: position === tr.subtitle,
             })),
           )
-          .concat([{ divider: true }, { id: 'download', label: $L('Download subtitles...'), detail: $L('Search using OpenSubtitles') }], cancel),
+          .concat([{ divider: true }, { id: 'download', label: $L('Edit Subtitles'), detail: $L('Search remote subtitle providers') }], cancel),
       }
     }
     show('sheet', {
@@ -436,20 +436,11 @@ export default function DetailModals(props) {
     })
   }
 
-  // Download Subtitles searches in the languages picked in settings, or else in a guess from the
-  // tracks picked here.
   const openSubtitleSearch = (item, tracks) => {
     const ms = (item.MediaSources || [])[tracks.version] || (item.MediaSources || [])[0]
-    const subs = streamsOf(ms, 'Subtitle')
-    const audios = streamsOf(ms, 'Audio')
-    const cur = tracks.subtitle >= 0 ? subs[tracks.subtitle] : null
-    const s = settings.all()
-    const languages = subtitleDownloadLanguages(
-      s.subtitleDownloadLanguages,
-      toSubtitleLanguage(s.subtitleLanguage, cur && cur.Language, audios[tracks.audio] && audios[tracks.audio].Language, subs[0] && subs[0].Language),
-    )
+    const language = toSubtitleLanguage(settings.get('subtitleSearchLanguage') || 'vie')
     subCtx = { item, version: tracks.version }
-    raise('subsearch', { itemId: item.Id, mediaSourceId: ms && ms.Id, languages })
+    raise('subsearch', { itemId: item.Id, mediaSourceId: ms && ms.Id, languages: [language] })
   }
   // The server saves the file and only then lists it, so the new track is waited for.
   const onRemoteSubtitlePick = async (result) => {

@@ -81,6 +81,7 @@ const makeAvplay = ({ failPrepare = false, tracks, current } = {}) => {
     getState: () => state,
     setDisplayMethod: (m) => calls.push(['method', m]),
     setDisplayRect: (x, y, w, h) => calls.push(['rect', x, y, w, h]),
+    setSpeed: (s) => calls.push(['speed', s]),
     setBufferingParam: () => {},
     setTimeoutForBuffering: () => {},
     setStreamingProperty: (k, v) => calls.push(['prop', k, v]),
@@ -244,7 +245,7 @@ globalThis.__platform = 'tizen'
   assert.deepEqual(av.calls[1], ['method', 'PLAYER_DISPLAY_MODE_CROPPED_FULL'])
   assert.deepEqual(av.calls[2], ['rect', 0, 0, 1920, 1080])
   assert.ok(av.calls.some((c) => c[0] === 'prop' && c[1] === 'SET_MODE_4K' && c[2] === 'TRUE'))
-  assert.ok(av.calls.some((c) => c[0] === 'prop' && c[1] === 'ADAPTIVE_INFO' && c[2] === 'FIXED_MAX_RESOLUTION=3840x2160|STARTBITRATE=HIGHEST|SKIPBITRATE=LOWEST'))
+  assert.ok(av.calls.some((c) => c[0] === 'prop' && c[1] === 'ADAPTIVE_INFO' && c[2] === 'FIXED_MAX_RESOLUTION=3840X2160|STARTBITRATE=HIGHEST|SKIPBITRATE=LOWEST'))
   // A fresh HLS transcode refuses seeks before it moves, so the resume waits 1.5 s after play.
   assert.equal(av.calls.some((c) => c[0] === 'seek'), false)
   await wait(1600)
@@ -412,6 +413,52 @@ for (const starts of [false, true]) {
   }
   deadline()
   assert.deepEqual(named('error').slice(errors), starts ? [] : [['error', { code: null, message: 'never started, AVPlay READY', kind: 'start' }]])
+  await engine.stop()
+}
+
+// Tizen: fill falls back to FULL_SCREEN when AVPlay rejects CROPPED_FULL.
+{
+  const av = makeAvplay()
+  av.setDisplayMethod = (m) => {
+    av.calls.push(['method', m])
+    if (m === 'PLAYER_DISPLAY_MODE_CROPPED_FULL') throw new Error('not supported')
+  }
+  globalThis.webapis = { avplay: av }
+  engine.setZoom('fill', null)
+  await engine.open({ url: 'http://s/v.mkv', playMethod: 'DirectPlay', mediaSource: {} })
+  assert.deepEqual(
+    av.calls.filter((c) => c[0] === 'method').slice(0, 2),
+    [
+      ['method', 'PLAYER_DISPLAY_MODE_CROPPED_FULL'],
+      ['method', 'PLAYER_DISPLAY_MODE_FULL_SCREEN'],
+    ]
+  )
+  await engine.stop()
+}
+
+// Tizen: setPlaybackRate updates on success, preserves previous rate on rejection, and resets on open.
+{
+  const av = makeAvplay()
+  av.setSpeed = (rate) => {
+    av.calls.push(['speed', rate])
+    if (rate === 1.25) throw new Error('unsupported speed')
+  }
+  globalThis.webapis = { avplay: av }
+  await engine.open({ url: 'http://s/v.mkv', playMethod: 'DirectPlay', mediaSource: {} })
+  assert.equal(engine.getPlaybackRate(), 1)
+  assert.equal(engine.setPlaybackRate(1.5), true)
+  assert.equal(engine.getPlaybackRate(), 1.5)
+  assert.equal(engine.setPlaybackRate(1.25), false)
+  assert.equal(engine.getPlaybackRate(), 1.5)
+  assert.deepEqual(
+    av.calls.filter((c) => c[0] === 'speed'),
+    [
+      ['speed', 1.5],
+      ['speed', 1.25],
+    ]
+  )
+  await engine.open({ url: 'http://s/v2.mkv', playMethod: 'DirectPlay', mediaSource: {} })
+  assert.equal(engine.getPlaybackRate(), 1)
   await engine.stop()
 }
 

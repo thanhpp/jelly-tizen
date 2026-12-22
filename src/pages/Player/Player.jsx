@@ -31,7 +31,6 @@ import {
   mapSubtitleStreamsFromMediaSource,
   pollForSubtitleAppearance,
   remoteSubtitleNotAppearedMessage,
-  subtitleDownloadLanguages,
   toSubtitleLanguage,
 } from '../../ui/components/modals/remoteSubtitleUtils.js'
 import { keyed } from '../../ui/components/library/pageKit.js'
@@ -226,6 +225,7 @@ export default function Player(props) {
     subOn: false,
     isFavorite: false,
     zoomMode: 'fit',
+    playbackRate: 1,
     qualityOn: pick(props.forceBitrate) != null,
     seeking: false,
     scrubPos: -1,
@@ -393,6 +393,7 @@ export default function Player(props) {
         hasCast: s.castOk,
         selectedQuality: s.qualityOn ? 1 : null,
         zoomMode: s.zoomMode,
+        playbackRate: s.playbackRate,
         sleepOn: s.sleepOn,
         canBrowseEpisodes: s.canEpisodes,
         canQueue: s.canQueue,
@@ -790,6 +791,7 @@ export default function Player(props) {
       audioStreams: (info.audioStreams || []).map(describeAudioStream),
       subtitleStreams: (info.subtitleStreams || []).map(describeSubtitleStream),
     })
+    s.playbackRate = 1
     engine.setZoom(s.zoomMode, my.aspect)
     await engine.open({
       url: info.url,
@@ -1921,7 +1923,7 @@ export default function Player(props) {
       streams.map((st, i) => ({ ...subtitleRow(st, i), selected: st.index === my.subIndex, ...jump })),
       [{ divider: true }, { id: 'offset', label: $L('Offset'), detail: offsetLabel(my.subDelay) }],
       [{ id: 'appearance', label: $L('Appearance') }],
-      s.itemId ? [{ id: 'download', label: $L('Download subtitles...'), detail: $L('Search using OpenSubtitles') }] : [],
+      s.itemId ? [{ id: 'download', label: $L('Edit Subtitles'), detail: $L('Search remote subtitle providers') }] : [],
       cancelRowList()
     )
   }
@@ -1957,18 +1959,9 @@ export default function Player(props) {
     else if (kind === 'sleep') setSleep(id)
     else if (kind === 'quality') selectQuality(id)
   }
-  // OpenSubtitles through the server, in the Subtitle Download Languages or one guessed from the tracks.
-  // The search mounts with what it searches for.
   function openSubtitleSearch() {
-    const subs = my.info.subtitleStreams || []
-    const audio = my.info.audioStreams || []
-    const sub = subs.find((x) => x.index === my.subIndex)
-    const aud = audio.find((x) => x.index === my.audioIndex)
-    const languages = subtitleDownloadLanguages(
-      settings.get('subtitleDownloadLanguages'),
-      toSubtitleLanguage(settings.get('subtitleLanguage'), sub && sub.language, aud && aud.language, subs[0] && subs[0].language, audio[0] && audio[0].language)
-    )
-    s.subsearch = { itemId: s.itemId, mediaSourceId: my.info.mediaSourceId, languages, key: Date.now() }
+    const language = toSubtitleLanguage(settings.get('subtitleSearchLanguage') || 'vie')
+    s.subsearch = { itemId: s.itemId, mediaSourceId: my.info.mediaSourceId, languages: [language], key: Date.now() }
   }
   // The server writes the file and lists it a while later, so the item is asked again until the new track shows,
   // then the stream is negotiated once and the track is put on.
@@ -2230,6 +2223,7 @@ export default function Player(props) {
     else if (action === 'guide') openGuide()
     else if (action === 'record') openRecord()
     else if (action === 'zoom') toggleZoom()
+    else if (action === 'speed') cyclePlaybackRate()
     else if (action === 'jumpToLive') jumpToLive()
     else if (action === 'favorite') toggleFavorite()
     else if (MODALS[action]) openPanel(action)
@@ -2283,6 +2277,17 @@ export default function Player(props) {
     s.zoomMode = next
     settings.set('playerZoomMode', zoomSettingFromInternal(next))
     engine.setZoom(next, my.aspect)
+  }
+  const PLAYBACK_RATES = [1, 1.25, 1.5, 2]
+  function cyclePlaybackRate() {
+    const start = PLAYBACK_RATES.indexOf(s.playbackRate)
+    for (let i = 1; i <= PLAYBACK_RATES.length; i++) {
+      const candidate = PLAYBACK_RATES[(start + i) % PLAYBACK_RATES.length]
+      if (engine.setPlaybackRate(candidate)) {
+        s.playbackRate = candidate
+        return
+      }
+    }
   }
   async function toggleFavorite() {
     const item = my.item

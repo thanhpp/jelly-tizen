@@ -44,8 +44,6 @@ export const DETAIL_BUTTONS = [
 ];
 
 // Play, pause, seek and track skip are absent on purpose, the player always keeps those.
-// Playback speed is absent because these TVs hand the rate to their own media pipeline,
-// which drops the audio rather than stretching it, so anything but 1x plays silent.
 export const OSD_BUTTONS = [
 	{id: 'favorite', label: 'Favorite'},
 	{id: 'chapters', label: 'Chapters'},
@@ -56,6 +54,7 @@ export const OSD_BUTTONS = [
 	{id: 'castAndCrew', label: 'Cast and Crew'},
 	{id: 'quality', label: 'Playback Quality'},
 	{id: 'zoom', label: 'Zoom'},
+	{id: 'speed', label: 'Speed'},
 	{id: 'sleep', label: 'Sleep Timer'},
 	{id: 'info', label: 'Playback Information'}
 ];

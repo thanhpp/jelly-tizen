@@ -15,7 +15,7 @@
     </tizen:service>
     <name>jelly-tizen</name>
     <description>Personal Jellyfin client for Samsung QLED Q8FAAKXXV (2025, software version 2103 / Tizen 9.0+).</description>
-    <author href="https://github.com/thanhpp/jelly-tizen">jelly-tizen contributors</author>
+    <author href="https://github.com/thanhpp/jelly-tizen">thanhpp</author>
     <license>MPL-2.0</license>
     <icon src="icon.png"/>
     <tizen:profile name="tv-samsung"/>

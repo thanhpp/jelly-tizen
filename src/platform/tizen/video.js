@@ -732,11 +732,24 @@ export const avplaySetListener = (listener) => {
 };
 
 export const avplaySetDisplayMethod = (mode) => {
-	if (!isAVPlayAvailable) return;
+	if (!isAVPlayAvailable) return false;
 	try {
 		webapis.avplay.setDisplayMethod(mode);
+		return true;
 	} catch (e) {
 		console.warn('[tizenVideo] setDisplayMethod failed:', e.message);
+		return false;
+	}
+};
+
+export const avplaySetSpeed = (speed) => {
+	if (!isAVPlayAvailable) return false;
+	try {
+		webapis.avplay.setSpeed(speed);
+		return true;
+	} catch (e) {
+		console.warn('[tizenVideo] setSpeed failed:', e.message);
+		return false;
 	}
 };
 

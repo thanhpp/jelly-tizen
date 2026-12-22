@@ -707,10 +707,7 @@ export const getNextUpBehaviorOptions = () => [
 	{ value: 'disabled', label: $L('Disabled') }
 ];
 
-// Every language Moonfin ships, each named in itself. The labels skip $L on purpose, since a
-// language picker that renames the entries into the current language is useless to anyone
-// looking for their own.
-export const getUiLanguageOptions = () => [
+const NATIVE_LANGUAGE_NAMES = [
 	{ value: 'af', label: 'Afrikaans' },
 	{ value: 'id', label: 'Bahasa Indonesia' },
 	{ value: 'ca', label: 'Català' },
@@ -781,10 +778,16 @@ export const getUiLanguageOptions = () => [
 	{ value: 'ko', label: '한국어' }
 ];
 
+// Each label skips $L so users can always recognize their own language.
+export const getUiLanguageOptions = () => [
+	{ value: 'en-US', label: 'English (US)' },
+	{ value: 'vi', label: 'Tiếng Việt' }
+];
+
 // A track's language in its own name, like Español, for Kids Mode's language button.
 export const languageOwnName = (code) => {
 	const two = languageTag(code);
-	const own = two && getUiLanguageOptions().find((o) => o.value.split('-')[0] === two);
+	const own = two && NATIVE_LANGUAGE_NAMES.find((o) => o.value.split('-')[0] === two);
 	if (own) return own.label.replace(/\s*\(.*\)$/, '');
 	const english = getAudioLanguageOptions().find((o) => o.value && o.value === normalizeLanguageCode(code));
 	return english ? english.label : code;

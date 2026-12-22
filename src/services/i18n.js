@@ -34,13 +34,16 @@ export const loadStrings = async (locale) => {
   current = resolveLocale(locale)
   table = {}
   if (/^en(-US)?$/i.test(current)) return current
+  let loaded = false
   for (const name of candidates(current)) {
     const data = await fetchJson(`resources/${name}/strings.json`)
     if (data) {
       table = data
+      loaded = true
       break
     }
   }
+  if (!loaded) current = 'en-US'
   return current
 }
 

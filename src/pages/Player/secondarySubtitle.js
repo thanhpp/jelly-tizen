@@ -88,15 +88,48 @@ export const restoreSecondaryIndex = (saved, streams) => {
 export const clampSecondaryDelay = (seconds) =>
   Math.round(Math.max(-SECONDARY_DELAY_LIMIT_SECONDS, Math.min(SECONDARY_DELAY_LIMIT_SECONDS, seconds)) * 10) / 10
 
-// A positive delay holds the lines back.
-export const secondaryCueText = (events, ticks, delaySeconds = 0) => {
-  const lookup = ticks - delaySeconds * TICKS_PER_SECOND
-  const lines = []
-  events.forEach((event) => {
-    if (lookup >= event.StartPositionTicks && lookup <= event.EndPositionTicks) lines.push(event.Text)
-  })
-  return lines.length > 0 ? lines.join('\n') : null
+// Secondary tracks can arrive out of order, and include empty lines in the original list order.
+export const createSecondaryCueText = () => {
+  let events = null
+  let sorted = []
+  let latestEnd = []
+  let base = 1
+  return (list, ticks, delaySeconds = 0) => {
+    if (list !== events) {
+      events = list
+      sorted = []
+      list.forEach((event, index) => {
+        const start = Number(event.StartPositionTicks)
+        const end = Number(event.EndPositionTicks)
+        if (start <= end) sorted.push({ start, end, index })
+      })
+      sorted.sort((a, b) => a.start - b.start || a.index - b.index)
+      base = 1
+      while (base < sorted.length) base *= 2
+      latestEnd = new Array(base * 2).fill(-Infinity)
+      for (let i = 0; i < sorted.length; i++) latestEnd[base + i] = sorted[i].end
+      for (let i = base - 1; i > 0; i--) latestEnd[i] = Math.max(latestEnd[i * 2], latestEnd[i * 2 + 1])
+    }
+    // A positive delay holds the lines back. Prune subtrees entirely before or after lookup.
+    const lookup = ticks - delaySeconds * TICKS_PER_SECOND
+    if (Number.isNaN(lookup) || !sorted.length) return null
+    const hits = []
+    const stack = [[1, 0, base]]
+    while (stack.length) {
+      const [node, first, after] = stack.pop()
+      if (first >= sorted.length || sorted[first].start > lookup || latestEnd[node] < lookup) continue
+      if (after - first === 1) hits.push(sorted[first].index)
+      else {
+        const middle = (first + after) >> 1
+        stack.push([node * 2 + 1, middle, after], [node * 2, first, middle])
+      }
+    }
+    hits.sort((a, b) => a - b)
+    return hits.length ? hits.map((index) => list[index].Text).join('\n') : null
+  }
 }
+
+export const secondaryCueText = createSecondaryCueText()
 
 export const offsetLabel = (offset) => (offset ? `${offset > 0 ? '+' : ''}${offset.toFixed(1)}s` : $L('None'))
 

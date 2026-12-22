@@ -95,7 +95,7 @@ import {
   offsetLabel,
   restoreSecondaryIndex,
   secondaryCandidates,
-  secondaryCueText,
+  createSecondaryCueText,
   secondarySelection,
   stepSecondarySetting,
 } from './secondarySubtitle.js'
@@ -256,6 +256,7 @@ export default function Player(props) {
     growStart: null,
     pos: 0,
     cueText: createCueText(),
+    secondaryCueText: createSecondaryCueText(),
     consecutive: 0,
     startGen: 0,
     chapters: [],
@@ -1498,6 +1499,7 @@ export default function Player(props) {
     my.secGen++
     my.secIndex = null
     my.secEvents = null
+    my.secondaryCueText = createSecondaryCueText()
     s.secCue = ''
     if (s.secOn) {
       s.secOn = false
@@ -1509,6 +1511,7 @@ export default function Player(props) {
     const gen = ++my.secGen
     my.secIndex = stream.index
     my.secEvents = null
+    my.secondaryCueText = createSecondaryCueText()
     s.secCue = ''
     trackFetch(playback.fetchSubtitleData(stream)).then((data) => {
       if (gen !== my.secGen) return
@@ -1550,7 +1553,7 @@ export default function Player(props) {
     return my.secIndex != null || (settings.get('secondarySubtitlesEnabled') === true && secondaryStreams().length > 0)
   }
   function updateSecondaryCue(t) {
-    const text = secondaryCueText(my.secEvents, t * TICKS, my.secDelay) || ''
+    const text = my.secondaryCueText(my.secEvents, t * TICKS, my.secDelay) || ''
     if (text !== s.secCue) s.secCue = text
   }
   function setSecondaryDelay(seconds) {

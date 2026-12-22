@@ -17,7 +17,7 @@ import { afterHomeReady } from '../../../utils/homeReady.js'
 // first ones sooner, and only the rows near the band exist, each coming back on the card it was
 // left on. A row of cards scrolled away hands its nodes to the next one coming in (pool.js).
 //
-// Props: `rows` (shaped, each with its `box` and its own `look`), `look` for the page, `band` ({ y, h, padTop, pin }, pin being how
+// Props: `rows` (shaped, each with its `box` and its own `look`), `drawn`, `look` for the page, `band` ({ y, h, padTop, pin }, pin being how
 // far below the band's top a focused row rests), `firstMargin`, `preview`, `alpha`, `ref`. It calls
 // onRowFocus(card, rowKey, index, rowIndex), onRowSelect(card, rowKey, index), onRowSeeAll(row),
 // onRowLoadMore(rowKey), onCardPreview(rowKey, card, rect) and onRowsNear(rowIndex). Its node has
@@ -119,7 +119,7 @@ export default function HomeRows(props) {
   // Builds one more row every 50ms until all of them are in, while Home shows.
   let mountTimer = null
   const mountMore = () => {
-    if (mountTimer || mounted() >= rows().length) return
+    if (props.drawn === false || mountTimer || mounted() >= rows().length) return
     mountTimer = setTimeout(() => {
       mountTimer = null
       if (onScreen(root)) setMounted(Math.min(rows().length, mounted() + 1))
@@ -130,7 +130,7 @@ export default function HomeRows(props) {
   // rows are in.
   let breathTimer = null
   const breathe = () => {
-    if (breathTimer) return
+    if (props.drawn === false || breathTimer) return
     const step = () => {
       breathTimer = null
       if (!untrack(breathing)) {
@@ -143,9 +143,22 @@ export default function HomeRows(props) {
     setDim(true)
     breathTimer = setTimeout(step, 0)
   }
-  createEffect(on(breathing, (on) => on && breathe()))
+  createEffect(
+    on([() => props.drawn !== false, breathing], ([drawn, breathing]) => {
+      if (drawn) mountMore()
+      else {
+        clearTimeout(mountTimer)
+        mountTimer = null
+      }
+      if (drawn && breathing) breathe()
+      else {
+        clearTimeout(breathTimer)
+        breathTimer = null
+        setDim(false)
+      }
+    }),
+  )
   onMount(() => {
-    mountMore()
     afterHomeReady().then(() => setStarted(true))
   })
   onCleanup(() => {

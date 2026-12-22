@@ -938,6 +938,7 @@ function FullHome(props) {
           <HomeRows
             ref={(n) => setRowsList((list = n))}
             rows={shaped()}
+            drawn={page ? page.drawn() : true}
             look={look()}
             band={band()}
             firstMargin={firstMargin()}

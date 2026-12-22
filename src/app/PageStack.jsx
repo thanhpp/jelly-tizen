@@ -2,7 +2,7 @@
 // alive. A page keeps the element that last had focus inside it, and gets it back when it's on top
 // again. A new page gets focus on its root, so a page root picks its first focus with forwardFocus
 // (an index, or a function that focuses a ref). Pages get their route params and navigation data as
-// props, plus `page` ({ active, entry, focus, whenDrawn }), and can read it anywhere below with
+// props, plus `page` ({ active, drawn, entry, focus, whenDrawn }), and can read it anywhere below with
 // usePage().
 import { For, createContext, createEffect, createMemo, createSignal, on, onMount, untrack, useContext } from 'solid-js'
 import { useLocation, useNavigate } from '@solidjs/router'
@@ -59,7 +59,7 @@ const PageView = (props) => {
     if (last && !last.destroyed && isInside(last, root) && shown(last, root)) last.setFocus()
     else if (root) root.setFocus()
   }
-  const page = { entry, active, focus, whenDrawn }
+  const page = { entry, active, drawn, focus, whenDrawn }
   createEffect(
     on(active, (on, was) => {
       if (!on) return
